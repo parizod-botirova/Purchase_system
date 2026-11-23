@@ -1,0 +1,33 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local Claude Code settings (personal permissions — never commit)
+.claude/settings.local.json
+
+# Local agent tool caches
+.serena/
+
+# Env (each app keeps its own .env.example)
+.env
+.env.local
+.env.*.local
+
+# Dependencies / builds (app-level .gitignore files add more)
+node_modules/
+dist/
+build/
+coverage/
+__pycache__/
+.venv/
+
+# tools/ — keep reusable helper scripts; ignore what they create and scratch scripts
+tools/tmp/
+tools/scratch/
+tools/**/*.log
+
+# Design exports (large, kept local)
+Xaridlar tizimi/
+*.zip

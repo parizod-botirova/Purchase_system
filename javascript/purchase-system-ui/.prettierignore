@@ -1,0 +1,6 @@
+dist
+coverage
+pnpm-lock.yaml
+context
+AGENTS.md
+CLAUDE.md

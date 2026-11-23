@@ -1,0 +1,101 @@
+# Production stack for the NestJS API on a self-hosted VPS (self-contained).
+# Runs the image built by CI (GHCR) plus its own Postgres/Redis/Kafka/SeaweedFS
+# on an internal network; only the API port is published. Secrets come from a
+# .env.prod file that lives ON THE VPS and is never committed — see
+# docker/environments/.env.prod.example.
+#
+#   docker login ghcr.io
+#   docker compose -p purchase-js-prod \
+#     -f javascript/purchase-system-api/docker/compose/docker-compose.prod.yml \
+#     --env-file javascript/purchase-system-api/docker/environments/.env.prod \
+#     pull && docker compose ... up -d
+#
+# Migrations run on boot via the image ENTRYPOINT (docker/entrypoint.sh).
+name: purchase-js-prod
+
+services:
+  api:
+    image: ${API_IMAGE:-ghcr.io/parizod-botirova/purchase-system-js-api:latest}
+    env_file: ../environments/.env.prod
+    restart: unless-stopped
+    ports: ['${API_PORT:-8080}:8080']
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    # Liveness comes from the image's baked-in HEALTHCHECK (Dockerfile).
+    networks: [backend]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-purchase_js}
+    restart: unless-stopped
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../images/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-purchase_js}']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '/usr/local/etc/redis/redis.conf', '--requirepass', '${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.prod}']
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+      - ../images/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', '${REDIS_PASSWORD}', '--no-auth-warning', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  kafka:
+    image: apache/kafka:3.9.0
+    env_file: ../images/kafka/kafka.env
+    environment:
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://kafka:9094
+    restart: unless-stopped
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ['CMD-SHELL', '/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1']
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+    networks: [backend]
+
+  storage:
+    # Rotate the dev keys in docker/images/seaweedfs/s3.json before real production,
+    # and keep STORAGE_ACCESS_KEY / STORAGE_SECRET_KEY in .env.prod in sync with it.
+    image: chrislusf/seaweedfs:latest
+    command: ['server', '-dir=/data', '-s3', '-s3.port=9000', '-s3.config=/etc/seaweedfs/s3.json', '-master.volumeSizeLimitMB=1024']
+    restart: unless-stopped
+    volumes:
+      - storagedata:/data
+      - ../images/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:9333/cluster/healthz || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    networks: [backend]
+
+volumes:
+  pgdata:
+  redisdata:
+  kafkadata:
+  storagedata:
+
+networks:
+  backend:

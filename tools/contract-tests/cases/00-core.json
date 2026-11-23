@@ -1,0 +1,17 @@
+[
+  { "name": "GET /health", "path": "/health", "expect": { "status": 200, "data_keys": ["status"] } },
+  { "name": "GET /health/live", "path": "/health/live", "expect": { "status": 200, "data_keys": ["status"] } },
+  { "name": "GET /health/ready", "path": "/health/ready", "expect": { "status": 200, "data_keys": ["status", "checks"] } },
+  { "name": "GET /api/v1 (info)", "path": "/api/v1", "expect": { "status": 200, "data_keys": ["name", "version"] } },
+  {
+    "name": "unknown route → 404 NOT_FOUND (uz)",
+    "path": "/api/v1/does-not-exist",
+    "expect": { "status": 404, "error_code": "NOT_FOUND" }
+  },
+  {
+    "name": "unknown route → 404 NOT_FOUND (en)",
+    "path": "/api/v1/does-not-exist",
+    "headers": { "Accept-Language": "en" },
+    "expect": { "status": 404, "error_code": "NOT_FOUND" }
+  }
+]

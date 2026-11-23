@@ -1,0 +1,552 @@
+<title>Xaridlar tizimi Schema Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a pannable blueprint canvas; modules are framed regions, tables are cards inside them, FK lines drawn over. */
+:root {
+  --bg: #eef0f6;
+  --grid: #dde1ec;
+  --surface: #ffffff;
+  --surface-2: #f6f7fb;
+  --fg: #1b1d33;
+  --muted: #5d6280;
+  --line: #cfd3e3;
+  --accent: #34387a;      /* Unicon navy, from the Figma file */
+  --accent-soft: #e4e5f4;
+  --danger: #c8192b;      /* Unicon red: overdue / stopped */
+  --edge: #8a8fb8;
+  --chip-l: 92%;
+  --chip-fg-l: 30%;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11121c; --grid: #1c1e2c; --surface: #191b29; --surface-2: #1f2132;
+    --fg: #e7e8f3; --muted: #9a9ebd; --line: #2e3147; --accent: #a9adf2;
+    --accent-soft: #272a46; --danger: #ff6b78; --edge: #6d72a3;
+    --chip-l: 22%; --chip-fg-l: 82%; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11121c; --grid: #1c1e2c; --surface: #191b29; --surface-2: #1f2132;
+  --fg: #e7e8f3; --muted: #9a9ebd; --line: #2e3147; --accent: #a9adf2;
+  --accent-soft: #272a46; --danger: #ff6b78; --edge: #6d72a3;
+  --chip-l: 22%; --chip-fg-l: 82%; color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-ui);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+header.bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+  padding-block: 12px; border-bottom: 1px solid var(--line); background: var(--surface);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.brand h1 { font-size: 17px; margin: 0; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.brand p { margin: 0; font-size: 12px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--muted); align-items: center; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.controls { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+button {
+  font: 500 12.5px var(--font-ui); color: var(--fg); background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button:focus-visible, .table:focus-visible, .mod-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+nav.mods {
+  display: flex; gap: 6px; overflow-x: auto; padding-block: 8px; border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.mod-link {
+  flex: none; font: 500 12px var(--font-ui); border-radius: 999px; padding: 4px 10px;
+  border: 1px solid transparent; cursor: pointer;
+  background: hsl(var(--h) 55% var(--chip-l)); color: hsl(var(--h) 45% var(--chip-fg-l));
+}
+.mod-link b { font-family: var(--font-mono); font-weight: 500; margin-right: 4px; }
+#viewport {
+  position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none;
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+#viewport.dragging { cursor: grabbing; }
+#canvas {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+  display: grid; gap: 56px; padding: 48px;
+  grid-template-columns: repeat(6, 330px);
+  grid-template-areas:
+    "core core ident ident ident ident"
+    "org org audit notif plan plan"
+    "budget budget proc proc proc proc"
+    "issue issue proc proc proc proc"
+    "report report proc proc proc proc";
+  align-items: start;
+}
+svg#edges { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.module {
+  position: relative; border: 1.5px dashed hsl(var(--h) 40% 60% / .7); border-radius: 14px;
+  padding: 44px 16px 16px; background: hsl(var(--h) 50% 50% / .05);
+}
+.module-head { position: absolute; left: 16px; right: 16px; top: 12px; display: flex; align-items: baseline; gap: 8px; }
+.module-head .nn {
+  font: 500 12px var(--font-mono); padding: 2px 7px; border-radius: 5px;
+  background: hsl(var(--h) 55% var(--chip-l)); color: hsl(var(--h) 45% var(--chip-fg-l));
+}
+.module-head h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+.module-head .tag { margin-left: auto; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.module-note { font-size: 12px; color: var(--muted); margin: 0 0 12px; line-height: 1.45; max-width: 64ch; }
+.tables { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.table {
+  width: 296px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 1px 0 rgba(20, 22, 50, .04); transition: opacity .15s, border-color .15s;
+}
+.table.view { border-style: dashed; }
+.t-head {
+  display: flex; align-items: baseline; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line);
+  border-top: 3px solid hsl(var(--h) 50% 55%); border-radius: 8px 8px 0 0;
+}
+.t-head .name { font: 600 13px var(--font-mono); }
+.t-head .kind { margin-left: auto; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.t-desc { font-size: 11.5px; color: var(--muted); padding: 6px 10px 0; line-height: 1.4; }
+.cols { list-style: none; margin: 0; padding: 4px 0 6px; }
+.col {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 4px; align-items: baseline;
+  padding: 2px 10px; font: 400 11.5px/1.45 var(--font-mono);
+}
+.col .k { font-size: 9.5px; font-weight: 500; color: var(--muted); }
+.col .k.pk { color: #b8860b; }
+.col .k.fk { color: var(--accent); }
+.col .t { color: var(--muted); font-size: 10.5px; text-align: right; overflow-wrap: anywhere; max-width: 150px; }
+.col .t.money { color: hsl(150 45% 38%); }
+.col .t.enum { color: hsl(275 35% 52%); }
+.col .c { overflow-wrap: anywhere; }
+.col.open .c::after { content: " ?"; color: var(--danger); font-weight: 600; }
+.table.dim { opacity: .28; }
+.table.hot { border-color: var(--accent); }
+path.edge { fill: none; stroke: var(--edge); stroke-width: 1.4; opacity: .55; }
+path.edge.quiet { opacity: 0; }
+path.edge.hot { stroke: var(--accent); stroke-width: 2.2; opacity: 1; }
+path.edge.dim { opacity: .07; }
+circle.dot { fill: var(--edge); }
+circle.dot.hot { fill: var(--accent); }
+.hint {
+  position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; font-size: 11.5px;
+  color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px;
+}
+@media (max-width: 640px) {
+  .legend { display: none; }
+  .controls { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .table { transition: none; } }
+</style>
+
+<header class="bar">
+  <div class="brand">
+    <h1>Xaridlar tizimi — modules &amp; database</h1>
+    <p>Modules v9 · repeat trade, day kinds, balance check · constraints in AGENTS.md Part D §11 · conventions in AGENTS.md Part D §7 · <span id="stat"></span></p>
+  </div>
+  <div class="legend" aria-label="Legend">
+    <span><b style="color:#b8860b;font-family:var(--font-mono);font-size:10px">PK</b> primary key</span>
+    <span><b style="color:var(--accent);font-family:var(--font-mono);font-size:10px">FK</b> foreign key</span>
+    <span><b style="color:hsl(150 45% 38%);font-family:var(--font-mono);font-size:10px">tiyin</b> money, BIGINT</span>
+    <span><b style="color:hsl(275 35% 52%);font-family:var(--font-mono);font-size:10px">enum</b> fixed values</span>
+    <span><b style="color:var(--danger)">?</b> open decision</span>
+  </div>
+  <div class="controls">
+    <button id="z-out" type="button" aria-label="Zoom out">−</button>
+    <button id="z-in" type="button" aria-label="Zoom in">+</button>
+    <button id="fit" type="button">Fit</button>
+    <button id="all-edges" type="button" aria-pressed="false">Show user links</button>
+  </div>
+</header>
+<nav class="mods" id="mods" aria-label="Modules"></nav>
+<div id="viewport">
+  <div id="canvas"><svg id="edges"></svg></div>
+  <div class="hint">Drag to pan · scroll or +/− to zoom · tap a table to trace its links</div>
+</div>
+
+<script>
+// ---- data: modules → tables → columns ---------------------------------------------
+// column: [name, type, flags]   flags: pk | fk:<table> | uq | money | enum | quiet (user refs) | open
+const U = "fk:users quiet";
+const N = (p) => [["name_uz", "text", ""], ["name_ru", "text", ""], ["name_en", "text", ""]];
+const MODULES = [
+  { id: "core", nn: "00", h: 210, name: "core · setup & shared", tag: "foundation",
+    note: "Plumbing every module uses: gapless numbers, uploaded files, tunable rules, and the outbox that turns database changes into events.",
+    tables: [
+      { name: "sequences", desc: "Gapless counters, row-locked inside the creating transaction.", cols: [
+        ["prefix", "text  XR | RJ | MU | XT…", "pk"], ["year", "int (0 = none)", "pk"], ["last_value", "int", ""] ] },
+      { name: "files", desc: "Metadata only; bytes in in-country S3 storage. FK uploaded_by → users is added by FEAT-01.", cols: [
+        ["id", "uuid", "pk"], ["storage_key", "text", "uq"], ["file_name", "text", ""], ["mime_type", "text", ""],
+        ["size_bytes", "bigint", ""], ["sha256", "text", ""], ["uploaded_by", "uuid", U], ["created_at", "timestamptz", ""] ] },
+      { name: "settings", desc: "System rules as data: issue_answer_days, work_week_days, lockout limit, plan due date.", cols: [
+        ["code", "text  issue_answer_days", "pk"],
+        ["value", "jsonb", ""], ["updated_by", "uuid", U], ["updated_at", "timestamptz", ""] ] },
+      { name: "domain_events", desc: "Outbox (D3): written in the same transaction as the data.", cols: [
+        ["id", "uuid", "pk"], ["aggregate", "text", ""], ["event_name", "text", ""], ["payload", "jsonb", ""],
+        ["published_at", "timestamptz", ""], ["created_at", "timestamptz", ""] ] },
+      { name: "processed_events", desc: "Consumer idempotency.", cols: [
+        ["event_id", "uuid", "pk"], ["consumer", "text", "pk"], ["processed_at", "timestamptz", ""] ] },
+    ] },
+  { id: "ident", nn: "01", h: 245, name: "identity-module", tag: "foundation",
+    note: "Sign-in with user ID + password. Admin creates users with a temporary password; first sign-in forces a change; failures lock the account. 10 system roles plus custom roles; the admin edits role_permissions. A role (what you may do) is separate from a position (where you sit). Later: 2FA, recovery codes, OneID, E-IMZO signatures.",
+    tables: [
+      { name: "roles", desc: "10 system roles (seeded); custom roles are copied from one.", cols: [
+        ["id", "uuid", "pk"], ["code", "text  procurement_officer", "uq"],
+        ["id_prefix", "char(2)  ^[A-Z]{2}$ (BR, XT…; custom roles choose one)", ""], ...N(),
+        ["copied_from_role_id", "uuid null", "fk:roles"],
+        ["is_system", "bool  10 default roles, cannot delete", ""], ["requires_head_position", "bool  true for department_head", ""],
+        ["is_read_only", "bool", ""], ["created_at", "timestamptz", ""], ["updated_at", "timestamptz", ""] ] },
+      { name: "permissions", desc: "Global catalog: <resource>:<action>[:<qualifier>], e.g. users:update:status, checkpoints:mark:legal_review.", cols: [
+        ["code", "text", "pk"], ["module", "text", ""], ...N() ] },
+      { name: "role_permissions", desc: "Managed by the org admin in the app.", cols: [
+        ["role_id", "uuid", "pk fk:roles"], ["permission_code", "text", "pk fk:permissions"],
+        ["is_locked", "bool  e.g. roles:update:permissions on org_admin", ""], ["granted_by", "uuid", U], ["granted_at", "timestamptz", ""] ] },
+      { name: "users", desc: "The account. Department comes from the position; personal data is in user_profiles.", cols: [
+        ["id", "uuid", "pk"], ["number", "text  XT-00012", "uq"], ["status", "active | inactive", "enum"],
+        ["position_id", "uuid  FK + NOT NULL added by FEAT-02", "fk:positions"], ["deactivation_reason", "text", ""], ["deactivated_at", "timestamptz", ""],
+        ["deactivated_by", "uuid", U], ["created_by", "uuid", U], ["created_at", "timestamptz", ""], ["updated_at", "timestamptz", ""], ["version", "int  optimistic lock", ""] ] },
+      { name: "user_roles", desc: "One role in the UI today; the table allows more.", cols: [
+        ["user_id", "uuid", "pk fk:users"], ["role_id", "uuid", "pk fk:roles"], ["assigned_by", "uuid", U], ["assigned_at", "timestamptz", ""] ] },
+      { name: "user_profiles", desc: "Fixes the Figma gap: people have names.", cols: [
+        ["user_id", "uuid", "pk fk:users"], ["last_name", "text", ""], ["first_name", "text", ""], ["middle_name", "text", ""],
+        ["phone", "text  +998…", ""], ["email", "text", ""], ["updated_at", "timestamptz", ""] ] },
+      { name: "user_settings", desc: "Language switch in the sidebar.", cols: [
+        ["user_id", "uuid", "pk fk:users"], ["locale", "uz | ru | en", "enum"], ["updated_at", "timestamptz", ""] ] },
+      { name: "user_security", desc: "Password state and lockout (screens 01b, 02, 13).", cols: [
+        ["user_id", "uuid", "pk fk:users"], ["password_hash", "text", ""], ["must_change_password", "bool", ""],
+        ["temp_password_expires_at", "timestamptz", ""], ["password_changed_at", "timestamptz", ""],
+        ["password_reset_by", "uuid", U], ["failed_sign_in_count", "smallint", ""], ["locked_until", "timestamptz", ""],
+        ["last_sign_in_at", "timestamptz", ""], ["last_sign_in_ip", "inet", ""] ] },
+      { name: "password_history", desc: "Blocks reusing the last N passwords.", cols: [
+        ["id", "uuid", "pk"], ["user_id", "uuid", "fk:users"], ["password_hash", "text", ""], ["created_at", "timestamptz", ""] ] },
+      { name: "user_sessions", desc: "Refresh tokens rotated; reuse revokes the whole family.", cols: [
+        ["id", "uuid", "pk"], ["user_id", "uuid", "fk:users"], ["refresh_token_hash", "text", "uq"], ["family_id", "uuid", ""],
+        ["ip", "inet", ""], ["user_agent", "text", ""], ["created_at", "timestamptz", ""], ["last_used_at", "timestamptz", ""],
+        ["expires_at", "timestamptz", ""], ["revoked_at", "timestamptz", ""], ["revoke_reason", "sign_out | rotated | reuse | admin | password", "enum"] ] },
+      { name: "sign_in_attempts", desc: "Every attempt, success or not.", cols: [
+        ["id", "bigint identity", "pk"], ["user_number_entered", "text", ""],
+        ["user_id", "uuid null", "fk:users"], ["succeeded", "bool", ""], ["failure_reason", "wrong_password | unknown_user | locked | inactive", "enum"],
+        ["ip", "inet", ""], ["user_agent", "text", ""], ["attempted_at", "timestamptz", ""] ] },
+      { name: "user_delegations", desc: "Substitute while a stage owner is on leave. No overlapping active rows per user (exclusion constraint).", cols: [
+        ["id", "uuid", "pk"], ["user_id", "uuid", "fk:users"], ["delegate_id", "uuid", "fk:users open"],
+        ["starts_on", "date", ""], ["ends_on", "date", ""], ["reason", "text", ""], ["created_by", "uuid", U], ["created_at", "timestamptz", ""],
+        ["revoked_at", "timestamptz", ""], ["revoked_by", "uuid", U] ] },
+    ] },
+  { id: "org", nn: "02", h: 190, name: "organization-module", tag: "foundation",
+    note: "One company (seeded, no multi-tenancy). Organization → departments → positions → users. Each department has exactly one head position (is_head). Also the working-day calendar (all deadline maths uses it).",
+    tables: [
+      { name: "organization", desc: "Exactly one row, created by the seed. Company profile.", cols: [
+        ["id", "uuid", "pk"], ...N(), ["legal_name", "text", ""], ["stir", "char(9)", ""], ["address", "text", ""],
+        ["phone", "text", ""], ["default_locale", "uz | ru | en", "enum"], ["timezone", "text  Asia/Tashkent", ""], ["updated_at", "timestamptz", ""] ] },
+      { name: "departments", desc: "~60 bo'limlar, created by the admin.", cols: [
+        ["id", "uuid", "pk"], ["organization_id", "uuid", "fk:organization"], ["slug", "text  axborot-texnologiyalari-bolimi", "uq"], ...N(),
+        ["description", "text", ""], ["is_active", "bool", ""], ["sort_order", "int", ""], ["created_by", "uuid", U], ["created_at", "timestamptz", ""],
+        ["updated_at", "timestamptz", ""] ] },
+      { name: "position_types", desc: "Shared list: Head, Chief specialist, Specialist…", cols: [
+        ["id", "uuid", "pk"], ["code", "text  chief_specialist", "uq"], ...N(), ["sort_order", "int", ""], ["is_active", "bool", ""] ] },
+      { name: "positions", desc: "Seats in a department. Partial unique index: one is_head per department.", cols: [
+        ["id", "uuid", "pk"], ["department_id", "uuid", "fk:departments"], ["position_type_id", "uuid", "fk:position_types"], ...N(),
+        ["is_head", "bool", ""], ["is_active", "bool", ""], ["sort_order", "int", ""], ["created_by", "uuid", U], ["created_at", "timestamptz", ""],
+        ["updated_at", "timestamptz", ""] ] },
+      { name: "work_calendar_days", desc: "Exceptions only; Sat/Sun off by default.", cols: [
+        ["date", "date", "pk"], ["kind", "holiday | day_off | working_day", "enum"], ...N(),
+        ["created_by", "uuid", U], ["created_at", "timestamptz", ""] ] },
+    ] },
+  { id: "audit", nn: "03", h: 0, name: "audit-module", tag: "foundation",
+    note: "Tizim jurnali: append-only; nobody edits or deletes rows.",
+    tables: [
+      { name: "audit_logs", desc: "Who changed what, when; before → after.", cols: [
+        ["id", "bigint identity", "pk"], ["occurred_at", "timestamptz", ""], ["user_id", "uuid null", U], ["on_behalf_of", "uuid null", U], ["role_code", "text", ""],
+        ["action", "text", ""], ["entity_type", "text", ""], ["entity_id", "uuid", ""], ["entity_label", "text", ""],
+        ["changes", "jsonb", ""], ["ip", "inet", ""] ] },
+    ] },
+  { id: "notif", nn: "04", h: 330, name: "notification-module", tag: "not in Figma",
+    note: "Proposed: deadlines, returns and issue answers must reach the next role. In-app first.",
+    tables: [
+      { name: "notifications", desc: "", cols: [
+        ["id", "uuid", "pk"], ["user_id", "uuid", "fk:users"], ["type", "text  issue_answered", ""], ["entity_type", "text  purchase | issue", ""],
+        ["entity_id", "uuid  no FK (module 04 is earlier)", ""], ["link_path", "text  /purchases/XR-…", ""], ["title", "text", ""], ["body", "text", ""], ["read_at", "timestamptz", ""], ["created_at", "timestamptz", ""] ] },
+      { name: "notification_preferences", desc: "Per user × type × channel.", cols: [
+        ["user_id", "uuid", "pk fk:users"], ["type", "text", "pk"], ["channel", "in_app | telegram | email", "pk enum"], ["enabled", "bool", ""] ] },
+    ] },
+  { id: "plan", nn: "05", h: 30, name: "planning-module", tag: "MVP",
+    note: "Reja grafigi: departments submit by 15 October; a position (RJ-2027-00021) splits into per-quarter items (RJ-2027-00021-1); each purchase links to one item.",
+    tables: [
+      { name: "units", desc: "Global: dona, quti, kg, litr…", cols: [
+        ["code", "text  dona", "pk"], ...N() ] },
+      { name: "plan_years", desc: "", cols: [
+        ["year", "int", "pk"], ["proposals_due_on", "date", ""],
+        ["status", "collecting | approved | closed", "enum"], ["approved_by", "uuid", U], ["approved_at", "timestamptz", ""] ] },
+      { name: "plan_positions", desc: "Reja ID.", cols: [
+        ["id", "uuid", "pk"], ["number", "text  RJ-2027-00021", "uq"], ["year", "int", "fk:plan_years"], ["department_id", "uuid", "fk:departments"],
+        ["item_name", "text", ""], ["quantity", "numeric(14,3)", ""], ["unit_code", "text", "fk:units"], ["planned_amount_minor", "bigint", "money"],
+        ["status", "draft | approved | cancelled", "enum"], ["added_after_approval", "bool", ""], ["approved_by", "uuid", U], ["approved_at", "timestamptz", ""],
+        ["created_by", "uuid", U], ["created_at", "timestamptz", ""], ["updated_at", "timestamptz", ""] ] },
+      { name: "plan_items", desc: "Sub ID per quarter; amounts sum to the position.", cols: [
+        ["id", "uuid", "pk"], ["number", "text  RJ-2027-00021-1", "uq"], ["plan_position_id", "uuid", "fk:plan_positions"],
+        ["item_name", "text", ""], ["quantity", "numeric(14,3)", ""], ["unit_code", "text", "fk:units"], ["amount_minor", "bigint", "money"], ["quarter", "smallint  CHECK 1–4", ""],
+        ["created_at", "timestamptz", ""], ["updated_at", "timestamptz", ""] ] },
+    ] },
+  { id: "budget", nn: "06", h: 150, name: "budget-module", tag: "MVP",
+    note: "Budget = sum of approved plan positions (derived) with an optional cap; unique cap per department and year. Committed and spent are computed from purchases (views in 09). The stage-2 allocation lives in procurement (07).",
+    tables: [
+      { name: "budget_codes", desc: "Classifier, e.g. 3310-01 (official format, not snake_case).", cols: [
+        ["code", "text  3310-01", "pk"], ...N(), ["is_active", "bool", ""] ] },
+      { name: "department_budget_caps", desc: "Optional cap set by the economist; budget itself is derived from the plan.", cols: [
+        ["id", "uuid", "pk"], ["department_id", "uuid", "fk:departments"], ["year", "int", "fk:plan_years"],
+        ["cap_amount_minor", "bigint", "money"], ["updated_by", "uuid", U], ["updated_at", "timestamptz", ""] ] },
+    ] },
+  { id: "proc", nn: "07", h: 0, name: "procurement-module", tag: "core",
+    note: "Ish jarayoni + Xarid kartasi. One purchase moves through 10 stages and 11 checkpoints; each step belongs to one role. Each stage's data has its own table instead of one 40-column row.",
+    tables: [
+      { name: "purchases", desc: "The case (Xarid). Always from a plan item; one non-stopped purchase per item (partial unique index).", cols: [
+        ["id", "uuid", "pk"], ["number", "text  XR-2026-000123", "uq"], ["title", "text", ""], ["department_id", "uuid", "fk:departments"],
+        ["plan_item_id", "uuid", "fk:plan_items"], ["method", "e_shop | auction", "enum"],
+        ["need_description", "text", ""], ["planned_amount_minor", "bigint", "money"], ["reference_amount_minor", "bigint  Amaldagi narx", "money"],
+        ["contract_amount_minor", "bigint  Xarid narxi", "money"], ["status", "active | returned | stopped | completed", "enum"],
+        ["current_stage_no", "smallint", "fk:stage_definitions"], ["trade_attempt", "smallint  1, +1 per repeat trade", ""], ["stage_due_on", "date", ""], ["due_on", "date  overall, recalculated", ""],
+        ["started_on", "date", ""], ["stopped_at", "timestamptz", ""], ["stop_reason", "text", ""],
+        ["initiated_by", "uuid", U], ["completed_at", "timestamptz", ""], ["created_at", "timestamptz", ""], ["updated_at", "timestamptz", ""], ["version", "int", ""] ] },
+      { name: "stage_definitions", desc: "Global seed: 1 tashabbus … 10 yakunlash.", cols: [
+        ["no", "smallint 1–10", "pk"], ["code", "text  plan_finance_control", "uq"], ...N(), ["owner_role_code", "text", "fk:roles"],
+        ["deadline_source", "norm | payment_term | delivery_date", "enum"], ["day_kind", "working_days | calendar_days", "enum"] ] },
+      { name: "stage_deadlines", desc: "Working-day norm per stage, set by the admin.", cols: [
+        ["stage_no", "smallint", "pk fk:stage_definitions"], ["working_days", "smallint", ""],
+        ["updated_by", "uuid", U], ["updated_at", "timestamptz", ""] ] },
+      { name: "stage_required_documents", desc: "Seed: which files a stage needs before it can finish.", cols: [
+        ["stage_no", "smallint", "pk fk:stage_definitions"], ["document_kind", "text", "pk"], ["min_count", "smallint", ""],
+        ["min_count_after_return", "smallint null", ""], ["before_checkpoint_code", "text null", "fk:checkpoint_definitions"] ] },
+      { name: "checkpoint_definitions", desc: "Global seed: lot_available … purchase_completed.", cols: [
+        ["code", "text", "pk"], ["sort_order", "smallint", "uq"], ["stage_no", "smallint", "fk:stage_definitions"],
+        ["permission_code", "text", "fk:permissions"], ...N() ] },
+      { name: "purchase_stages", desc: "Progress and deadline per stage.", cols: [
+        ["purchase_id", "uuid", "pk fk:purchases"], ["stage_no", "smallint", "pk fk:stage_definitions"],
+        ["status", "pending | current | done", "enum"], ["started_at", "timestamptz", ""], ["due_on", "date", ""],
+        ["completed_at", "timestamptz", ""], ["completed_by", "uuid", U] ] },
+      { name: "purchase_checkpoints", desc: "Ticked boxes. An untick keeps the row (revoked_at); one live tick per purchase × checkpoint × trade attempt.", cols: [
+        ["id", "uuid", "pk"], ["purchase_id", "uuid", "fk:purchases"], ["checkpoint_code", "text", "fk:checkpoint_definitions"], ["trade_attempt", "smallint", ""],
+        ["done_on", "date", ""], ["done_by", "uuid", U], ["on_behalf_of", "uuid null", U], ["created_at", "timestamptz", ""],
+        ["revoked_at", "timestamptz", ""], ["revoked_by", "uuid", U], ["revoke_reason", "text", ""] ] },
+      { name: "purchase_status_history", desc: "Returns, stops, pauses: who, when, why.", cols: [
+        ["id", "uuid", "pk"], ["purchase_id", "uuid", "fk:purchases"], ["from_status", "text", ""], ["to_status", "text", ""],
+        ["stage_no", "smallint", "fk:stage_definitions"], ["reason", "text", ""], ["changed_by", "uuid", U], ["changed_at", "timestamptz", ""] ] },
+      { name: "purchase_allocations", desc: "Stage 2 (economist): Moliya ma'lumotlari. Owned by 07 because it points at purchases.", cols: [
+        ["purchase_id", "uuid", "pk fk:purchases"], ["budget_code", "text", "fk:budget_codes"],
+        ["max_amount_minor", "bigint", "money"], ["status", "pending | allocated | returned", "enum"], ["over_budget_comment", "text null", ""],
+        ["decided_by", "uuid", U], ["decided_at", "timestamptz", ""], ["note", "text", ""], ["updated_at", "timestamptz", ""] ] },
+      { name: "purchase_contracts", desc: "Stage 5: legal review, contract, payment term.", cols: [
+        ["purchase_id", "uuid", "pk fk:purchases"], ["file_id", "uuid", "fk:files"], ["legal_reviewed_by", "uuid", U],
+        ["legal_reviewed_on", "date", ""], ["resolution_on", "date", ""], ["payment_due_days", "smallint  counted in stage 6 day_kind", ""],
+        ["account_closed_on", "date", ""], ["uploaded_by", "uuid", U], ["uploaded_at", "timestamptz", ""] ] },
+      { name: "exchange_transactions", desc: "Stages 4, 6, 10. Must balance: deposits + payments − contract − commissions − refunds = 0.", cols: [
+        ["id", "uuid", "pk"], ["purchase_id", "uuid", "fk:purchases"], ["trade_attempt", "smallint", ""], ["kind", "deposit | payment | commission | refund", "enum"],
+        ["amount_minor", "bigint", "money"], ["occurred_on", "date", ""], ["recorded_by", "uuid", U], ["note", "text", ""], ["created_at", "timestamptz", ""] ] },
+      { name: "purchase_deliveries", desc: "Stages 7–8: deadline, power of attorney, acceptance.", cols: [
+        ["purchase_id", "uuid", "pk fk:purchases"], ["due_on", "date", ""], ["poa_file_id", "uuid", "fk:files"],
+        ["received_on", "date", ""], ["goods_status", "arrived | compliant | non_compliant", "enum"], ["inspected_by", "uuid", U], ["note", "text", ""], ["updated_at", "timestamptz", ""] ] },
+      { name: "purchase_closures", desc: "Stages 9–10: invoice closed, report status.", cols: [
+        ["purchase_id", "uuid", "pk fk:purchases"], ["invoice_closed_on", "date", ""], ["report_status", "fully_closed | has_defects | not_closed", "enum"],
+        ["closed_by", "uuid", U], ["closed_at", "timestamptz", ""] ] },
+      { name: "purchase_comments", desc: "Izohlar tarixi: insert-only.", cols: [
+        ["id", "uuid", "pk"], ["purchase_id", "uuid", "fk:purchases"], ["stage_no", "smallint", "fk:stage_definitions"],
+        ["author_id", "uuid", U], ["kind", "comment | issue | solution | decision", "enum"], ["issue_id", "uuid null  column + FK added by FEAT-08", "fk:issues"],
+        ["body", "text", ""], ["created_at", "timestamptz", ""] ] },
+      { name: "purchase_documents", desc: "Hujjatlar.", cols: [
+        ["id", "uuid", "pk"], ["purchase_id", "uuid", "fk:purchases"], ["stage_no", "smallint", "fk:stage_definitions"],
+        ["kind", "report | tech_spec | offer | price_ref | contract | invoice | poa | other", "enum"],
+        ["file_id", "uuid", "fk:files"], ["uploaded_by", "uuid", U], ["uploaded_at", "timestamptz", ""] ] },
+    ] },
+  { id: "issue", nn: "08", h: 5, name: "issue-module", tag: "MVP",
+    note: "Muammolar: any role raises an issue on a stage; procurement answers within N working days; the raiser closes it. Also owns deadline_pauses and adds purchase_comments.issue_id.",
+    tables: [
+      { name: "issues", desc: "MU-2026-00045.", cols: [
+        ["id", "uuid", "pk"], ["number", "text  MU-2026-00045", "uq"], ["purchase_id", "uuid", "fk:purchases"],
+        ["stage_no", "smallint", "fk:stage_definitions"], ["type", "price | document | deadline | other", "enum"],
+        ["raised_by", "uuid", U], ["status", "new | in_progress | answered | closed", "enum"], ["response_due_on", "date", ""],
+        ["picked_by", "uuid", U], ["picked_at", "timestamptz", ""], ["answered_at", "timestamptz", ""], ["closed_at", "timestamptz", ""], ["created_at", "timestamptz", ""] ] },
+      { name: "issue_messages", desc: "Yozishmalar: problem → solution → feedback.", cols: [
+        ["id", "uuid", "pk"], ["issue_id", "uuid", "fk:issues"], ["author_id", "uuid", U],
+        ["kind", "problem | solution | feedback", "enum"], ["resolved", "bool null", ""], ["body", "text", ""], ["created_at", "timestamptz", ""] ] },
+      { name: "deadline_pauses", desc: "Owned by 08: clock stopped from issue raised to answered; \"not solved\" adds a row.", cols: [
+        ["id", "uuid", "pk"], ["purchase_id", "uuid", "fk:purchases"], ["issue_id", "uuid", "fk:issues"],
+        ["paused_from", "timestamptz  raised", ""], ["resumed_at", "timestamptz  answered", ""], ["working_days", "smallint", ""] ] },
+      { name: "issue_attachments", desc: "", cols: [
+        ["message_id", "uuid", "pk fk:issue_messages"], ["file_id", "uuid", "pk fk:files"] ] },
+    ] },
+  { id: "report", nn: "09", h: 95, name: "reporting-module", tag: "MVP",
+    note: "Bosh sahifa, Bo'limlar grafigi, Excel export. Read-only views plus an export log.",
+    tables: [
+      { name: "report_exports", desc: "Who exported which list, with which filter.", cols: [
+        ["id", "uuid", "pk"], ["user_id", "uuid", "fk:users"], ["report_code", "text  purchase_list", ""], ["filters", "jsonb", ""],
+        ["file_id", "uuid", "fk:files"], ["created_at", "timestamptz", ""] ] },
+      { name: "department_spend_v", view: true, desc: "Planned, cap, committed and spent per department and year.", cols: [
+        ["department_id", "uuid", "fk:departments"], ["year", "int", ""], ["planned_minor", "bigint", "money"], ["cap_minor", "bigint", "money"],
+        ["committed_minor", "bigint", "money"], ["spent_minor", "bigint", "money"] ] },
+      { name: "dashboard_kpis_v", view: true, desc: "Bosh sahifa figures (AGENTS.md Part B §5c).", cols: [
+        ["open_issues", "int", ""], ["overdue_answers", "int", ""], ["paused_purchases", "int", ""], ["paused_working_days", "int", ""],
+        ["solved_this_month", "int", ""], ["avg_answer_working_days", "numeric", ""] ] },
+      { name: "purchase_overview_v", view: true, desc: "Ish jarayoni list, per-role columns.", cols: [
+        ["purchase_id", "uuid", "fk:purchases"], ["stage_no", "smallint", ""], ["days_overdue", "int", ""], ["open_issue_count", "int", ""] ] },
+    ] },
+];
+
+// ---- render ---------------------------------------------------------------------------
+const canvas = document.getElementById("canvas");
+const svg = document.getElementById("edges");
+const nav = document.getElementById("mods");
+const tableEls = new Map();
+const edges = [];
+
+for (const m of MODULES) {
+  const sec = document.createElement("section");
+  sec.className = "module"; sec.id = "m-" + m.id;
+  sec.style.gridArea = m.id; sec.style.setProperty("--h", m.h);
+  sec.innerHTML = `<div class="module-head"><span class="nn">${m.nn}</span><h2>${m.name}</h2><span class="tag">${m.tag}</span></div>
+    <p class="module-note">${m.note}</p><div class="tables"></div>`;
+  const wrap = sec.querySelector(".tables");
+  for (const t of m.tables) {
+    const el = document.createElement("article");
+    el.className = "table" + (t.view ? " view" : ""); el.tabIndex = 0; el.dataset.name = t.name;
+    el.setAttribute("aria-label", `Table ${t.name}`);
+    const rows = t.cols.map(([c, type, flags]) => {
+      const f = flags.split(/\s+/).filter(Boolean);
+      const pk = f.includes("pk"), fk = f.find(x => x.startsWith("fk:"));
+      const key = pk && fk ? "PF" : pk ? "PK" : fk ? "FK" : f.includes("uq") ? "UQ" : "";
+      const cls = f.includes("money") ? "money" : f.includes("enum") ? "enum" : "";
+      return `<li class="col${f.includes("open") ? " open" : ""}" data-col="${c}"><span class="k ${pk ? "pk" : fk ? "fk" : ""}">${key}</span><span class="c">${c}</span><span class="t ${cls}">${type}</span></li>`;
+    }).join("");
+    el.innerHTML = `<div class="t-head"><span class="name">${t.name}</span><span class="kind">${t.view ? "view" : t.cols.length + " cols"}</span></div>
+      ${t.desc ? `<div class="t-desc">${t.desc}</div>` : ""}<ul class="cols">${rows}</ul>`;
+    el.style.setProperty("--h", m.h);
+    wrap.appendChild(el);
+    tableEls.set(t.name, el);
+    for (const [c, , flags] of t.cols) {
+      const fk = flags.split(/\s+/).find(x => x.startsWith("fk:"));
+      if (fk) edges.push({ from: t.name, col: c, to: fk.slice(3), quiet: flags.includes("quiet") });
+    }
+  }
+  canvas.appendChild(sec);
+  const a = document.createElement("button");
+  a.type = "button"; a.className = "mod-link"; a.style.setProperty("--h", m.h);
+  a.innerHTML = `<b>${m.nn}</b>${m.name}`;
+  a.addEventListener("click", () => focusOn(sec));
+  nav.appendChild(a);
+}
+const tableCount = MODULES.reduce((n, m) => n + m.tables.filter(t => !t.view).length, 0);
+document.getElementById("stat").textContent = `${MODULES.length} modules · ${tableCount} tables · ${edges.length} links`;
+
+// ---- edges ----------------------------------------------------------------------------
+let scale = 1, tx = 0, ty = 0, showQuiet = false, active = null;
+function rel(el) {
+  const r = el.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+  return { x: (r.left - c.left) / scale, y: (r.top - c.top) / scale, w: r.width / scale, h: r.height / scale };
+}
+function drawEdges() {
+  svg.setAttribute("width", canvas.scrollWidth); svg.setAttribute("height", canvas.scrollHeight);
+  const parts = [];
+  for (const e of edges) {
+    const src = tableEls.get(e.from), dst = tableEls.get(e.to);
+    if (!src || !dst || src === dst) continue;
+    const row = src.querySelector(`[data-col="${e.col}"]`);
+    const a = rel(row), s = rel(src), d = rel(dst.querySelector(".t-head"));
+    const y1 = a.y + a.h / 2, y2 = d.y + d.h / 2;
+    const sCx = s.x + s.w / 2, dCx = d.x + d.w / 2;
+    let x1, x2, c1, c2;
+    if (Math.abs(sCx - dCx) < 40) {           // same column: loop out on the left
+      x1 = s.x; x2 = d.x; const off = 46; c1 = x1 - off; c2 = x2 - off;
+    } else if (dCx > sCx) { x1 = s.x + s.w; x2 = d.x; const k = Math.max(50, (x2 - x1) / 2); c1 = x1 + k; c2 = x2 - k; }
+    else { x1 = s.x; x2 = d.x + d.w; const k = Math.max(50, (x1 - x2) / 2); c1 = x1 - k; c2 = x2 + k; }
+    const involved = active && (e.from === active || e.to === active);
+    const cls = ["edge", e.quiet && !showQuiet && !involved ? "quiet" : "", involved ? "hot" : (active ? "dim" : "")].join(" ");
+    parts.push(`<path class="${cls}" d="M${x1},${y1} C${c1},${y1} ${c2},${y2} ${x2},${y2}"/>`);
+    if (!(e.quiet && !showQuiet && !involved)) parts.push(`<circle class="dot ${involved ? "hot" : ""}" cx="${x2}" cy="${y2}" r="2.6"/>`);
+  }
+  svg.innerHTML = parts.join("");
+}
+function setActive(name) {
+  active = active === name ? null : name;
+  const linked = new Set(active ? [active] : []);
+  if (active) for (const e of edges) { if (e.from === active) linked.add(e.to); if (e.to === active) linked.add(e.from); }
+  for (const [n, el] of tableEls) {
+    el.classList.toggle("dim", !!active && !linked.has(n));
+    el.classList.toggle("hot", n === active);
+  }
+  drawEdges();
+}
+for (const [n, el] of tableEls) {
+  el.addEventListener("click", ev => { if (!moved) setActive(n); ev.stopPropagation(); });
+  el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); setActive(n); } });
+}
+document.getElementById("all-edges").addEventListener("click", ev => {
+  showQuiet = !showQuiet; ev.currentTarget.setAttribute("aria-pressed", String(showQuiet)); drawEdges();
+});
+
+// ---- pan & zoom -----------------------------------------------------------------------
+const vp = document.getElementById("viewport");
+function apply() { canvas.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`; }
+function zoomAt(f, cx, cy) {
+  const ns = Math.min(2, Math.max(0.15, scale * f));
+  tx = cx - (cx - tx) * (ns / scale); ty = cy - (cy - ty) * (ns / scale); scale = ns; apply();
+}
+function fit() {
+  const w = canvas.scrollWidth, h = canvas.scrollHeight, r = vp.getBoundingClientRect();
+  scale = Math.min(r.width / w, r.height / h, 1); tx = (r.width - w * scale) / 2; ty = 8; apply();
+}
+function focusOn(sec) {
+  const r = vp.getBoundingClientRect();
+  scale = Math.min(1, (r.width - 32) / sec.offsetWidth, (r.height - 32) / sec.offsetHeight);
+  scale = Math.max(scale, 0.35);
+  tx = -sec.offsetLeft * scale + 16; ty = -sec.offsetTop * scale + 16; apply();
+}
+vp.addEventListener("wheel", ev => {
+  ev.preventDefault(); const r = vp.getBoundingClientRect();
+  if (ev.ctrlKey || Math.abs(ev.deltaY) > Math.abs(ev.deltaX) && !ev.shiftKey) zoomAt(Math.exp(-ev.deltaY * 0.0015), ev.clientX - r.left, ev.clientY - r.top);
+  else { tx -= ev.deltaX; ty -= ev.deltaY; apply(); }
+}, { passive: false });
+let drag = null, moved = false;
+const pointers = new Map();
+vp.addEventListener("pointerdown", ev => {
+  pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  drag = { x: ev.clientX, y: ev.clientY, tx, ty }; moved = false;
+  vp.setPointerCapture(ev.pointerId); vp.classList.add("dragging");
+});
+vp.addEventListener("pointermove", ev => {
+  if (!pointers.has(ev.pointerId)) return;
+  const prev = pointers.get(ev.pointerId); pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (pointers.size === 2) {                       // pinch zoom
+    const [p1, p2] = [...pointers.values()]; const other = [...pointers.entries()].find(([id]) => id !== ev.pointerId)[1];
+    const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    const r = vp.getBoundingClientRect();
+    if (d0 > 0) zoomAt(d1 / d0, (p1.x + p2.x) / 2 - r.left, (p1.y + p2.y) / 2 - r.top);
+    moved = true; return;
+  }
+  if (!drag) return;
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+  tx = drag.tx + dx; ty = drag.ty + dy; apply();
+});
+function endPointer(ev) {
+  pointers.delete(ev.pointerId);
+  if (pointers.size === 0) { drag = null; vp.classList.remove("dragging"); }
+  else { const p = [...pointers.values()][0]; drag = { x: p.x, y: p.y, tx, ty }; }
+}
+vp.addEventListener("pointerup", endPointer); vp.addEventListener("pointercancel", endPointer);
+vp.addEventListener("click", () => { if (!moved && active) setActive(active); });
+document.getElementById("z-in").addEventListener("click", () => { const r = vp.getBoundingClientRect(); zoomAt(1.2, r.width / 2, r.height / 2); });
+document.getElementById("z-out").addEventListener("click", () => { const r = vp.getBoundingClientRect(); zoomAt(1 / 1.2, r.width / 2, r.height / 2); });
+document.getElementById("fit").addEventListener("click", fit);
+
+function boot() { drawEdges(); fit(); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(boot); else boot();
+window.addEventListener("resize", () => { drawEdges(); });
+</script>

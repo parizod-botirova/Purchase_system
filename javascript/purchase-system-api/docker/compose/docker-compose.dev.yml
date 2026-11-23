@@ -1,0 +1,35 @@
+# Full stack for development: the infra from docker-compose.images.yml plus the API
+# in a container with hot reload (src/ is mounted). Run from the repo root:
+#   cp javascript/purchase-system-api/docker/environments/.env.docker.example \
+#      javascript/purchase-system-api/docker/environments/.env.docker
+#   docker compose -p purchase-js-dev -f javascript/purchase-system-api/docker/compose/docker-compose.dev.yml up -d
+name: purchase-js-dev
+
+include:
+  - docker-compose.images.yml
+
+services:
+  api:
+    build:
+      context: ../..
+      target: development
+    env_file: ../environments/.env.docker
+    ports: ['8080:8080']
+    volumes:
+      - ../../src:/app/src
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'wget -q -O /dev/null http://localhost:8080/health/live || exit 1',
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    networks: [backend]

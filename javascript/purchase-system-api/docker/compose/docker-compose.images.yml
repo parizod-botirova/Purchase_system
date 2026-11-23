@@ -1,0 +1,95 @@
+# Infra only (Postgres, Redis, Kafka, S3 storage) for the NestJS API running on the host.
+# Run from the repo root:
+#   docker compose -p purchase-js-dev -f javascript/purchase-system-api/docker/compose/docker-compose.images.yml up -d
+# Host ports (AGENTS.md Part D §4): Postgres 5432, Redis 6379, Kafka 9094, S3 storage 9000.
+name: purchase-js-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: purchase_js
+    ports: ['5432:5432']
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../images/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d purchase_js']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '/usr/local/etc/redis/redis.conf']
+    ports: ['6379:6379']
+    volumes:
+      - redisdata:/data
+      - ../images/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', 'redis', '--no-auth-warning', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  kafka:
+    image: apache/kafka:3.9.0
+    env_file: ../images/kafka/kafka.env
+    environment:
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9094
+    ports: ['9094:9094']
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          '/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1',
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+    networks: [backend]
+
+  storage:
+    # S3-compatible file store for dev (SeaweedFS; MinIO no longer ships public images).
+    # The API creates its bucket at boot, so no init container is needed.
+    image: chrislusf/seaweedfs:latest
+    command:
+      [
+        'server',
+        '-dir=/data',
+        '-s3',
+        '-s3.port=9000',
+        '-s3.config=/etc/seaweedfs/s3.json',
+        '-master.volumeSizeLimitMB=1024',
+      ]
+    ports: ['9000:9000']
+    volumes:
+      - storagedata:/data
+      - ../images/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'wget -q -O /dev/null http://127.0.0.1:9333/cluster/healthz || exit 1',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    networks: [backend]
+
+volumes:
+  pgdata:
+  redisdata:
+  kafkadata:
+  storagedata:
+
+networks:
+  backend:

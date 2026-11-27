@@ -78,8 +78,16 @@ describe('Planning 05 — plan years + positions (e2e, real infrastructure)', ()
     const pos2 = await positions.create(position(year.id, 'Printerlar'), adId);
     expect((await positions.cancel(pos2.id as string, 'Kerak emas.', adId)).status).toBe('cancelled');
 
-    // no position may be added to a closed year
+    // an approved year takes unplanned positions: RT-…, approved on entry (decision 2026-11-25)
     await years.approve(year.id, adId);
+    const rt = await positions.create({ ...position(year.id, 'Shoshilinch'), quantity: '60 dona' }, adId);
+    expect(String(rt.number)).toMatch(/^RT-2096-\d{5}$/);
+    expect(rt.status).toBe('approved');
+    expect(rt.added_after_approval).toBe(true);
+    expect(rt.quantity).toBe('60 dona');
+    expect((rt.items as { number: string }[])[0].number).toMatch(/^RT-2096-\d{5}-[1-4]$/);
+
+    // no position may be added to a closed year
     await years.close(year.id, adId);
     await expect(positions.create(position(year.id, 'Kech'), adId)).rejects.toMatchObject({ code: ErrorCode.PLAN_YEAR_CLOSED });
   });

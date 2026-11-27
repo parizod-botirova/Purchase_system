@@ -7,7 +7,7 @@ import { PurchasesService } from '../../src/modules/procurement/services/purchas
 import { StagesRepository } from '../../src/modules/procurement/repositories/stages.repository.js';
 import { DATA_SOURCE } from '../../src/shared/constants/tokens.js';
 import type { AuthUser } from '../../src/shared/types/auth.types.js';
-import { bootTestApp } from '../helpers.js';
+import { bootTestApp, startDocs } from '../helpers.js';
 
 /**
  * FEAT-04 §5b — the daily deadline reminder job. A purchase whose current stage is due today
@@ -52,7 +52,7 @@ describe('Deadlines 04 — daily reminder job (e2e, real infrastructure)', () =>
       "INSERT INTO plan_items (number, plan_position_id, quarter, planned_amount_minor) VALUES ('RJ-2098-D0-1', $1, 1, 5000000) RETURNING id",
       [pos.id],
     );
-    purchaseId = (await purchases.start({ plan_item_id: item.id, method: 'e_shop' }, actor)).id as string;
+    purchaseId = (await purchases.start({ plan_item_id: item.id, method: 'e_shop', ...(await startDocs(db)) }, actor)).id as string;
     // force the current stage (2) to be due today
     await db.query("UPDATE purchase_stages SET due_on = (now() AT TIME ZONE 'Asia/Tashkent')::date WHERE purchase_id = $1 AND status = 'current'", [purchaseId]);
   }, 60000);

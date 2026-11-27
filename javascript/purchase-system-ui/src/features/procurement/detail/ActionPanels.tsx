@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { usePermission } from '@/features/identity/hooks/usePermission'
 import { Button } from '@/shared/components/ui/button'
 import { Checkbox } from '@/shared/components/ui/checkbox'
 import { Input } from '@/shared/components/ui/input'
@@ -10,6 +9,7 @@ import { cn } from '@/shared/libs/utils'
 import { procurementApi } from '../api/procurement.api'
 import type { PurchaseDetail } from '../types/procurement.types'
 import { daysBetween, money, tickedMap, toTiyin, uploadFile } from './helpers'
+import type { PanelKey } from './turn'
 
 /** Runs one action (or a sequence) against the API, then refreshes the purchase. */
 export type Act = (
@@ -667,41 +667,28 @@ function XtClosure(p: PanelProps) {
 /* ---------- router ---------- */
 
 /** Picks the panels the current user may act on at the current step (several if delegated). */
-export function ActionPanels({ d, act, busy }: PanelProps) {
-  const p = { d, act, busy }
-  const stage = d.current_stage_no
-  const ticked = tickedMap(d)
-  const perms = {
-    reference: usePermission('purchases:update:reference_price'),
-    approve: usePermission('purchases:approve'),
-    applied: usePermission('checkpoints:mark:lot_applied'),
-    deposit: usePermission('checkpoints:mark:deposit_sent'),
-    winner: usePermission('purchases:update:contract_price'),
-    contract: usePermission('purchases:update:payment_term'),
-    legal: usePermission('checkpoints:mark:legal_review'),
-    paid: usePermission('checkpoints:mark:contract_account_closed'),
-    delivery: usePermission('purchases:update:delivery_date'),
-    goods: usePermission('purchases:update:goods_status'),
-    invoice: usePermission('checkpoints:mark:invoice_closed'),
-    report: usePermission('purchases:update:report_status'),
-  }
-
-  const panels: ReactNode[] = []
-  if (stage === 2 && perms.reference && !ticked.has('references_submitted'))
-    panels.push(<XtReferences key="xt2" {...p} />)
-  if (stage === 2 && perms.approve) panels.push(<IqApproval key="iq2" {...p} />)
-  if (stage === 3 && perms.applied) panels.push(<XtApplication key="xt3" {...p} />)
-  if (stage === 4 && perms.deposit && !ticked.has('deposit_sent'))
-    panels.push(<BxDeposit key="bx4" {...p} />)
-  if (stage === 4 && perms.winner && ticked.has('deposit_sent'))
-    panels.push(<XtWinner key="xt4" {...p} />)
-  if (stage === 5 && perms.contract && !ticked.has('contract_uploaded'))
-    panels.push(<XtContract key="xt5" {...p} />)
-  if (stage === 5 && perms.legal) panels.push(<YrLegal key="yr5" {...p} />)
-  if (stage === 6 && perms.paid) panels.push(<BxPayment key="bx6" {...p} />)
-  if (stage === 7 && perms.delivery) panels.push(<XtDelivery key="xt7" {...p} />)
-  if (stage === 8 && perms.goods) panels.push(<XmAcceptance key="xm8" {...p} />)
-  if (stage === 9 && perms.invoice) panels.push(<BxInvoice key="bx9" {...p} />)
-  if (stage === 10 && perms.report) panels.push(<XtClosure key="xt10" {...p} />)
-  return panels.length ? <div className="space-y-4">{panels}</div> : null
+const PANELS = {
+  xt2: XtReferences,
+  iq2: IqApproval,
+  xt3: XtApplication,
+  bx4: BxDeposit,
+  xt4: XtWinner,
+  xt5: XtContract,
+  yr5: YrLegal,
+  bx6: BxPayment,
+  xt7: XtDelivery,
+  xm8: XmAcceptance,
+  bx9: BxInvoice,
+  xt10: XtClosure,
+} satisfies Record<PanelKey, (p: PanelProps) => ReactNode>
+export function ActionPanels({ d, act, busy, keys }: PanelProps & { keys: PanelKey[] }) {
+  if (!keys.length) return null
+  return (
+    <div className="space-y-4">
+      {keys.map((k) => {
+        const Panel = PANELS[k]
+        return <Panel key={k} d={d} act={act} busy={busy} />
+      })}
+    </div>
+  )
 }

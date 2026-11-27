@@ -1,5 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { planningApi, type PlanPositionBody, type PlanPositionPatch } from '../api/planning.api'
+import {
+  planningApi,
+  type PlanPositionBody,
+  type PlanPositionPatch,
+  type ProposeDecisionBody,
+} from '../api/planning.api'
 import type { PlanSort } from '../types/planning.types'
 
 const UNITS = ['units'] as const
@@ -52,6 +57,7 @@ export interface PositionFilter {
   status?: string
   search?: string
   unplanned?: boolean
+  overdue?: boolean
   sort?: PlanSort
   order?: 'asc' | 'desc'
   page: number
@@ -67,6 +73,7 @@ function positionQuery(f: PositionFilter): string {
   if (f.status) p.set('status', f.status)
   if (f.search?.trim()) p.set('search', f.search.trim())
   if (f.unplanned !== undefined) p.set('unplanned', String(f.unplanned))
+  if (f.overdue) p.set('overdue', 'true')
   if (f.sort) p.set('sort', f.sort)
   if (f.order) p.set('order', f.order)
   return `?${p.toString()}`
@@ -128,5 +135,34 @@ export function useApprovePlanPosition() {
   return useMutation({
     mutationFn: (id: string) => planningApi.approvePlanPosition(id),
     onSuccess: () => void qc.invalidateQueries({ queryKey: POSITIONS }),
+  })
+}
+
+/** Decisions on overdue items change items, positions, budgets and the dashboard. */
+function useInvalidateAfterDecision() {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: POSITIONS })
+    void qc.invalidateQueries({ queryKey: ['dashboard'] })
+  }
+}
+
+export function useProposeDecision() {
+  const done = useInvalidateAfterDecision()
+  return useMutation({
+    mutationFn: (v: { planItemId: string; body: ProposeDecisionBody }) =>
+      planningApi.proposeDecision(v.planItemId, v.body),
+    onSuccess: done,
+  })
+}
+
+export function useDecideDecision() {
+  const done = useInvalidateAfterDecision()
+  return useMutation({
+    mutationFn: (v: { id: string; approve: boolean; comment: string }) =>
+      v.approve
+        ? planningApi.approveDecision(v.id, v.comment || undefined)
+        : planningApi.rejectDecision(v.id, v.comment),
+    onSuccess: done,
   })
 }

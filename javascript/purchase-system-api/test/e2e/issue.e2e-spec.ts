@@ -7,7 +7,7 @@ import { PurchasesService } from '../../src/modules/procurement/services/purchas
 import { ErrorCode } from '../../src/shared/constants/errors.js';
 import { DATA_SOURCE } from '../../src/shared/constants/tokens.js';
 import type { AuthUser } from '../../src/shared/types/auth.types.js';
-import { bootTestApp } from '../helpers.js';
+import { bootTestApp, startDocs } from '../helpers.js';
 
 /**
  * FEAT-08 — issues and deadline pauses, at the service layer against a real database.
@@ -58,8 +58,8 @@ describe('Issue 08 — issues + deadline pauses (e2e, real infrastructure)', () 
       );
       items.push(item.id);
     }
-    activeId = (await purchases.start({ plan_item_id: items[0], method: 'e_shop' }, actor)).id as string;
-    stoppedId = (await purchases.start({ plan_item_id: items[1], method: 'e_shop' }, actor)).id as string;
+    activeId = (await purchases.start({ plan_item_id: items[0], method: 'e_shop', ...(await startDocs(db)) }, actor)).id as string;
+    stoppedId = (await purchases.start({ plan_item_id: items[1], method: 'e_shop', ...(await startDocs(db)) }, actor)).id as string;
     const version = (await purchases.detailById(stoppedId)).version as number;
     await purchases.stop(stoppedId, { version, reason: 'Demo uchun to‘xtatildi.' }, actor);
   }, 60000);

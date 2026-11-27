@@ -9,7 +9,7 @@ import type { MarkCheckpointInput } from '../../src/modules/procurement/validato
 import { ErrorCode } from '../../src/shared/constants/errors.js';
 import { DATA_SOURCE } from '../../src/shared/constants/tokens.js';
 import type { AuthUser } from '../../src/shared/types/auth.types.js';
-import { bootTestApp } from '../helpers.js';
+import { bootTestApp, startDocs } from '../helpers.js';
 
 /**
  * FEAT-07 — the 10-stage engine, exercised at the service layer against a real database.
@@ -107,8 +107,27 @@ describe('Procurement 07 — 10-stage engine (e2e, real infrastructure)', () => 
   /** Start a purchase and drive it through stages 2–3 to the start of stage 4 (deposit
    * recorded, winner not yet determined). Returns the purchase id. */
   async function driveToStage4(itemId: string, depositMinor: number): Promise<string> {
-    const started = await purchases.start({ plan_item_id: itemId, method: 'e_shop' }, actor);
+    // step 1 needs the department's report and specification (decision 2026-11-25)
+    await expect(purchases.start({ plan_item_id: itemId, method: 'e_shop' }, actor)).rejects.toMatchObject({
+      code: ErrorCode.START_DOCUMENTS_REQUIRED,
+    });
+    // the optional resolution (unplanned items) must be a real file too
+    await expect(
+      purchases.start(
+        { plan_item_id: itemId, method: 'e_shop', ...(await startDocs(db)), resolution_file_id: '00000000-0000-0000-0000-000000000000' },
+        actor,
+      ),
+    ).rejects.toMatchObject({ code: ErrorCode.START_DOCUMENTS_REQUIRED });
+    const started = await purchases.start(
+      { plan_item_id: itemId, method: 'e_shop', ...(await startDocs(db)), resolution_file_id: fileId },
+      actor,
+    );
     const id = started.id as string;
+    expect((started.documents as { document_kind: string }[]).map((d) => d.document_kind).sort()).toEqual([
+      'report',
+      'resolution',
+      'specification',
+    ]);
     expect(started.current_stage_no).toBe(2);
 
     // stage 2: references + allocation + approve
@@ -184,6 +203,12 @@ describe('Procurement 07 — 10-stage engine (e2e, real infrastructure)', () => 
 
     const accepted = await purchases.goodsStatus(id, { version: await versionOf(id), compliant: true }, actor);
     expect(accepted.current_stage_no).toBe(9);
+    // the return stays recorded after the resent goods are accepted ("Tovar qaytarildi")
+    const [delivery] = await db.query<{ goods_compliant: boolean; goods_returned: boolean }[]>(
+      'SELECT goods_compliant, goods_returned FROM purchase_deliveries WHERE purchase_id = $1',
+      [id],
+    );
+    expect(delivery).toEqual({ goods_compliant: true, goods_returned: true });
   });
 
   it('refuses a contract price above the economist max (CONTRACT_PRICE_EXCEEDS_MAX)', async () => {

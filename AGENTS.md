@@ -239,13 +239,13 @@ Unplanned request ───────────┘     FEAT-07              
 
 | # | Step (uz) | Owner role | Actions (in this order) | "Joriy qadam" tick (with date) | Deadline |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Tashabbus | `procurement_officer` | opens the purchase from a plan item or an approved unplanned request; picks the purchase type (`e_shop` / `auction`); uploads the department's report (+ TZ if any) and the **DXMAP price reference**, and enters the DXMAP price by hand (both required); clicks next | `lot_available` — *Mos lot mavjud* | norm |
+| 1 | Tashabbus | `procurement_officer` | opens the purchase from a plan item or an approved unplanned request; picks the purchase type (`e_shop` / `auction`); attaches the department's **report and specification (TZ), both required before the purchase can be opened** (decision 2026-11-25), then the **DXMAP price reference**, and enters the DXMAP price by hand (both required); clicks next | `lot_available` — *Mos lot mavjud* | norm |
 | 2 | Reja va moliya nazorati | `economist` | compares planned vs DXMAP price; sets the **budget code** (budget ID) + max price; **approves** or **rejects** (comment required) | `economist_approved` — *Iqtisodchi tasdiqladi* | norm |
 | 3 | Xarid platformasiga ariza | `procurement_officer` | enters the **deposit amount** and the **deposit due date**; clicks "Ariza berildi" (no platform field — decision 2026-11-20) | `lot_applied` — *Lotga ariza berildi* | norm |
-| 4 | Birja garov mablag'i | `accountant` | transfers the deposit to the exchange account | `deposit_sent` — *Birja hisobida garov mablag'i* | **deposit due date** (step 3) |
+| 4 | Garov mablag'ini o'tkazish | `accountant` | transfers the deposit to the exchange account | `deposit_sent` — *Birja hisobida garov mablag'i* | **deposit due date** (step 3) |
 | 5a | Shartnoma | `procurement_officer` | records the winner, uploads the contract, enters the contract price, the contract signing date and the payment due date; saves | `winner_determined` — *G'olib aniqlandi* · `contract_uploaded` — *Shartnoma yuklandi* | norm |
 | 5b | Shartnoma (parallel) | `lawyer` | checks the contract; comments, or raises an issue if serious; approves | `legal_review` — *Yuridik tekshiruv* | own norm, from the contract upload |
-| 6 | Birja orqali to'lov | `accountant` | transfers the contract payment to the exchange account | `contract_account_closed` — *Shartnoma hisobi yopildi* | **payment due date** (step 5a) |
+| 6 | Shartnoma to'lovi | `accountant` | transfers the contract payment to the exchange account | `contract_account_closed` — *Shartnoma hisobi yopildi* | **payment due date** (step 5a) |
 | 7 | Yetkazish muddatini belgilash | `procurement_officer` | enters the delivery due date (visible to the facility manager) | — (no tick for now) | norm |
 | 8 | Yetkazish va qabul | `facility_manager` | uploads the **power of attorney (required, before "goods arrived")**; receives and inspects the goods: *Tovar yetib keldi*, then *Tovar talablarga muvofiq* or *nomuvofiq* (comment required); non-compliant goods are returned and resent | `goods_arrived` — *Xo'jalik mudiri tekshiruvi* · `goods_compliant` — *Predmet talablarga mos* | **delivery due date** (step 7) |
 | 9 | Hisob-kitob tasdiqlash | `accountant` | closes the invoice | `invoice_closed` — *Hisob-faktura yopildi* | norm |
@@ -253,8 +253,8 @@ Unplanned request ───────────┘     FEAT-07              
 
 Steps, checkpoints and required documents are **seed data** (`stage_definitions`,
 `checkpoint_definitions`, `stage_required_documents`), never hardcoded.
-Comments on a purchase are insert-only: never edited or deleted. Every step and every user may
-upload any extra document.
+Comments on a purchase are insert-only: never edited or deleted. Extra documents are uploaded by the
+step's owner during their own step (decision 2026-11-25); other roles only view and download.
 
 **Step rules.**
 - A step is done when its checkpoints are ticked and its required fields and documents are
@@ -301,12 +301,27 @@ upload any extra document.
   (*Rejadagi narx*) and the **quarter**.
 - A planned purchase starts when the department sends its **second report** (the actual
   request) during the planned quarter; XT then opens step 1.
-- **Unplanned (urgent) purchases** live in the separate tab **"Rejaga yangi kiritilgan"** of
-  Reja grafigi. They get **no Reja ID**: the purchase gets its own purchase ID (`XR-…`), and
-  "Rejadagi narx" shows **"—"**. Flow before step 1: the department's report → XT registers
-  the request → **economist** checks need and finances (approve / reject with comment) →
-  **General Director** approves (with resolution) → XT opens step 1. From step 1 on it follows
-  the same 10 steps.
+- **Unplanned (urgent) purchases (decision 2026-11-25)** live in the separate tab **"Rejaga
+  yangi kiritilgan"** of Reja grafigi. The economist's check and the General Director's
+  resolution happen **outside the system, before** XT enters the need. XT then adds it with the
+  same "Pozitsiya qo'shish" form on the **approved** (current) year: it gets an **`RT-` ID**
+  (`RT-2026-00004`, items `RT-2026-00004-1`) instead of `RJ-`, is stored **already approved**
+  (`added_after_approval = true`, no in-system approval), and XT may open step 1 at once. BD's
+  resolution may be attached in the "Xarid boshlash" window (optional field shown only for
+  `RT-` items, document kind `resolution`); the system does not enforce it. A collecting year takes annual-plan positions (`RJ-…`, draft until BD approves the
+  year); a closed year takes none. The form (Figma "Yangi reja qo'shish") enters **one quarter
+  per entry**: what is bought, department, quantity (free text, "60 dona"), quarter, planned
+  price. A need spread over several quarters is entered once per quarter.
+- **Overdue plan items (decision 2026-11-23; current rule, may change).** When a quarter ends
+  and one of its plan items has no purchase (other than a stopped one), the item is **overdue**
+  (*Kechikkan*, derived, never stored) and no purchase may be started on it. XT proposes, with a
+  reason, one of: **continue** (start late; the item stays in its quarter), **move** (to the
+  current or a later, unused quarter of the same year), or **cancel** (the item's amount leaves
+  the position, so budgets and plan totals drop; a position with no open item left is
+  cancelled). The **General Director** approves (the change is applied) or rejects (comment
+  required; XT may propose again). There is no deadline for the decision; on the first day of
+  each quarter XT and BD are reminded how many items the ended quarter left overdue. Every
+  proposal and decision is kept as history (`plan_item_decisions`).
 
 ### 2. Roles and permissions
 
@@ -381,6 +396,8 @@ delegator's permissions, in addition to their own. Every action records both peo
 | `plan:create` · `plan:update` | plan positions, quarterly items, unplanned requests (04a) | XT |
 | `plan:review` | economist check of an unplanned request (approve / reject with comment) | IQ |
 | `plan:approve` | approve or close a plan year; approve unplanned requests | BD |
+| `plan_decisions:create` | propose continue / move / cancel for an overdue plan item (§1a) | XT |
+| `plan_decisions:decide` | approve or reject that proposal (§1a) | BD |
 | `budgets:read` | department budgets (10, 11) | BD, XT, IQ |
 | `budgets:update` | optional yearly caps and budget codes | IQ |
 | `purchases:read` | all purchases (06, 07) | BD, XT, IQ, YR, BX, XM, KP |
@@ -427,14 +444,15 @@ plan item) · `active → completed`. Repeat trade keeps `active` and returns to
 **Purchase stage**: `pending → current → done`. Steps 5 and 6 may both be `current` (5b
 parallel). A step past its due date is *overdue*; derived from `due_on`, never stored.
 
-**Unplanned request**: `submitted → economist_approved → approved` · `submitted |
-economist_approved → rejected` (comment required).
+**Unplanned position** (`RT-…`): created `approved` (approvals happen before entry, §1a).
 
 **Issue**: `new → in_progress → answered → closed`; `answered → in_progress` when the
 raiser marks it "not solved" (comment required). The first procurement officer who opens a
 `new` issue takes it. Issues cannot be raised on a `stopped` or `completed` purchase.
 
-**Plan year**: `collecting → approved → closed`. **Plan position**: `draft → approved | cancelled`.
+**Plan year**: `collecting → approved → closed`. **Plan position**: `draft → approved | cancelled`
+(an approved position is cancelled when its last open item is cancelled, §1a). **Plan item**:
+`open → cancelled` (BD decision, §1a). **Plan item decision**: `proposed → approved | rejected`.
 
 **User**: `active ⇄ inactive` (admin; reason required).
 
@@ -490,6 +508,11 @@ Reja ID, Xarid turi, Nima xarid qilinishi kerak, Rejadagi narx, Amaldagi narx, X
 Garov puli, Byudjet kodi, Boshlangan sana, Deadline, Qaysi bosqichda; proposed (off by
 default): Chorak, Rejadan tashqari, Platforma, G'olib, Shartnoma sanasi, To'lov muddati,
 Yetkazish muddati, Komissiya haqqi, Qaytarilgan garov, Ochiq muammolar soni, Holat, Mas'ul.
+Step-state columns (decision 2026-11-27): Iqtisodchi, Xarid platformasiga ariza, Garov summasi,
+Shartnoma, Yuridik tekshiruv, Shartnoma hisobi, Yetkazib berish muddati, Tovar yetkazildi, Tovar
+talablarga mos, Tovar qaytarildi (`purchase_deliveries.goods_returned`: set at the first
+non-compliant mark, never cleared), Hisob-faktura yopildi, Birjaning komissiya haqqi, Birjadan
+qaytgan summa. "Xarid tugallandi" is not a separate column: "Jarayon" shows it.
 
 ### 5b. Notifications (in-app, MVP)
 
@@ -501,18 +524,21 @@ Yetkazish muddati, Komissiya haqqi, Qaytarilgan garov, Ochiq muammolar soni, Hol
 | Issue raised | procurement officers |
 | Issue answered | the raiser |
 | Deadline in 1 working day / deadline passed | the current stage's owners (daily job) |
+| Overdue plan item: proposal made / decided | the General Director / the proposing XT |
+| A quarter ended with overdue plan items | procurement officers and the General Director (first day of the quarter) |
 
 ### 5c. Dashboard (Bosh sahifa) figures
 
 Open issues (new / in progress) · issues past their answer deadline · purchases with a
 paused deadline and total paused working days · issues solved this month and the
-average answer time (working days) · plan by quarter (purchases and positions) · active
-purchases by stage, overdue first.
+average answer time (working days) · plan by quarter (items completed / in progress / not
+started / overdue, current quarter marked) · active purchases by stage, overdue first.
 
 ### 6. Document numbering
 
 Per type and year, gapless, generated inside the creating transaction:
-`XR-2026-000123` (purchase), `RJ-2027-00021` (plan position), `RJ-2027-00021-1` (plan
+`XR-2026-000123` (purchase), `RJ-2027-00021` (plan position), `RT-2026-00004` (unplanned
+position, same item suffix), `RJ-2027-00021-1` (plan
 item), `MU-2026-00045` (issue). User IDs `XT-00012` have no year.
 
 ### 7. Organization structure (single company)

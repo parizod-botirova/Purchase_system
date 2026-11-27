@@ -34,6 +34,9 @@ export const NOTIFICATION_KINDS: NotificationKind[] = [
   'issue_answered',
   'deadline_soon',
   'deadline_passed',
+  'plan_decision_proposed',
+  'plan_decision_made',
+  'plan_items_overdue',
 ];
 
 @Injectable()

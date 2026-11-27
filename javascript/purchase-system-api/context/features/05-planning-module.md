@@ -40,6 +40,17 @@ sets each department's derived budget.
 - [x] Each position carries quarterly items (`quarter` 1–4, `planned_amount_minor` in tiyin), numbered `RJ-<year>-<5 digits>-<quarter>`; the four quarters sum to the position amount
 - [ ] A plan item has at most one purchase that is not `stopped` (the API refuses a second; FEAT-07 enforces the partial unique index)
 
+**Overdue plan items (decision 2026-11-23, Part B §1a)**
+- [x] An item is *overdue* (derived, never stored) when its approved position is in a year that is not closed, the item is `open`, BD has not allowed a late start, its quarter has ended (Asia/Tashkent) and no purchase other than a `stopped` one uses it (`OVERDUE_SQL` in `plan-items.repository.ts`)
+- [x] A purchase cannot start on an overdue item (`PLAN_ITEM_OVERDUE`) or a cancelled one (`PLAN_ITEM_CANCELLED`) — FEAT-07 `purchases.service.ts`
+- [x] XT proposes (`POST /plan-items/:id/decisions`, `plan_decisions:create`): `continue`, `move` (to the current or a later, unused quarter of the same year) or `cancel`, reason required; one open proposal per item (`PLAN_DECISION_PENDING`); BD is notified (`plan_decision_proposed`)
+- [x] BD approves (`POST /plan-item-decisions/:id/approve`, `plan_decisions:decide`, optional comment) → applied: continue sets `late_allowed`; move changes `quarter`; cancel sets the item `cancelled`, removes its amount from the position (budgets drop with it) and cancels the position when no open item is left
+- [x] BD rejects (`POST /plan-item-decisions/:id/reject`, comment required) → nothing changes, XT may propose again; XT is notified of either outcome (`plan_decision_made`)
+- [x] No deadline for the decision; a reminder (`plan_items_overdue`) goes to XT and BD at 08:00 on the first day of each quarter
+- [x] History: `GET /plan-item-decisions?plan_position_id=&status=` (`plan:read`); the position card carries `decisions`; the list has `overdue=true`, `overdue_items`, `pending_decisions`
+- [x] Dashboard `plan_by_quarter` splits each quarter into `completed / in_progress / not_started / overdue` with `timing` (FEAT-09)
+- [x] Migration `013_plan_item_decisions.sql`; e2e `test/e2e/plan-decisions.e2e-spec.ts`
+
 **Units**
 - [x] Units catalog (`GET /units`): `code`, `name_uz/ru/en`, linked to the MXIK classifier (Part A §4); read by planners and FEAT-07
 
@@ -90,7 +101,16 @@ per year. `plan_items.quarter` is checked `BETWEEN 1 AND 4`. A partial unique in
   department's budget exist: budget = Σ approved positions for that year (FEAT-06 §5a derives
   it; this feature only flips the status and emits the event).
 - **No purchase without a plan item** (Part B §1). An unplanned need becomes a late position
-  (`added_after_approval = true`), approved by the CEO, and the purchase starts from it.
+  (`added_after_approval = true`) on an **approved** year: number `RT-…`, stored `approved` on
+  entry (the economist and CEO approve before XT enters it; decision 2026-11-25), and the
+  purchase starts from it.
+  - [x] Position created in an approved year → `RT-` number, `approved`, unplanned tab (e2e `planning`)
+- **Quantity (decision 2026-11-25, Figma "Miqdori").** `plan_positions.quantity` — optional free
+  text, 1–100 chars ("60 dona"), migration `014_plan_position_quantity.sql`; accepted on create
+  and update, returned on list and card. The Figma form enters **one quarter per entry**; the API
+  still accepts 1–4 items, so older split positions stay valid.
+  - [x] `quantity` stored and returned (e2e `planning`)
+- [x] `GET /plan-positions?startable=true` — only positions with an item a purchase can start on now (approved, year not closed, item open, no non-stopped purchase, not overdue; same rules as `POST /purchases`). Feeds the "Xarid boshlash" picker (decision 2026-11-26; e2e `plan-decisions`)
 - **Money is integer tiyin** (Part A §2): `estimated_amount_minor`, `planned_amount_minor`.
   The four quarterly items must sum to the position's estimated amount, else `QUARTERS_SUM_MISMATCH`.
 - **Numbering** (Part B §6): `RJ-2027-00021` (position), `RJ-2027-00021-1` (its Q1 item),
@@ -112,6 +132,14 @@ per year. `plan_items.quarter` is checked `BETWEEN 1 AND 4`. A partial unique in
 ## Check log
 
 <!-- Written by /review. -->
+
+### 2026-11-23 — built: decisions on overdue plan items
+
+Developer decision: when a quarter ends and an item has no purchase, XT proposes continue / move /
+cancel and the General Director decides; no deadline ("current situation, might be edited
+later"). Gates: lint, typecheck, build, 33 unit tests; e2e plan-decisions (3), planning, reporting,
+budget, notification, procurement pass when run one file at a time (run together, the suites
+truncate each other's tables — pre-existing). Python twin paused (Part D note).
 
 ### 2026-11-12 — tests: FEAT-05 planning e2e added
 

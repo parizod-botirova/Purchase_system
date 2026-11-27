@@ -28,7 +28,10 @@ export interface PurchaseListItem {
   resolution_date?: string | null
   delivery_due_date?: string | null
   goods_compliant?: boolean | null
+  goods_returned?: boolean | null
   deposit_minor?: string | number | null
+  commission_minor?: string | number | null
+  refund_minor?: string | number | null
   checkpoint_codes?: string[]
   open_issues?: number
 }

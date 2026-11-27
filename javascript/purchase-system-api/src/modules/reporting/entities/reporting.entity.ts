@@ -10,10 +10,20 @@ export interface DashboardKpisRow {
   avg_answer_working_days: number;
 }
 
+/** One quarter of the current plan year, by item state (Part B §1a / §5c). Cancelled items and
+ * unapproved positions are left out. */
 export interface PlanByQuarterRow {
+  year: number;
   quarter: number;
+  /** Whether the quarter has ended, is running now, or is still ahead (company time). */
+  timing: 'past' | 'current' | 'future';
   positions: number;
   purchases: number;
+  completed: number;
+  in_progress: number;
+  not_started: number;
+  /** Quarter ended, no purchase, no BD decision yet. */
+  overdue: number;
 }
 
 export interface PurchasesByStageRow {

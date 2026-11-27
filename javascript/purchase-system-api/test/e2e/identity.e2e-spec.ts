@@ -24,7 +24,9 @@ describe('Identity 01 — auth flows (e2e, real infrastructure)', () => {
   let snapshot: Record<string, unknown> | undefined;
   const ctx = { ip: null, userAgent: null };
   const START_PW = 'StartPass123';
-  const NEW_PW = 'FreshPass123';
+  // unique per run: password history outlives the test, so a fixed value would be "reused" next time
+  const NEW_PW = `FreshPass${Date.now()}`;
+  let startedAt: Date;
 
   beforeAll(async () => {
     app = await bootTestApp([]);
@@ -32,6 +34,7 @@ describe('Identity 01 — auth flows (e2e, real infrastructure)', () => {
     await migrate(db);
     await seed(db, false);
     auth = app.get(AuthService);
+    startedAt = new Date();
     [{ id: adId }] = await db.query<{ id: string }[]>("SELECT id FROM users WHERE number = 'AD-00001'");
     [snapshot] = await db.query<Record<string, unknown>[]>(
       `SELECT password_hash, must_change_password, failed_sign_in_count, locked_until, temp_password_expires_at
@@ -49,6 +52,8 @@ describe('Identity 01 — auth flows (e2e, real infrastructure)', () => {
   }, 60000);
 
   afterAll(async () => {
+    // drop the password history this test added, so the database is left as it was
+    await db.query('DELETE FROM password_history WHERE user_id = $1 AND created_at >= $2', [adId, startedAt]);
     if (snapshot) {
       await db.query(
         `UPDATE user_security SET password_hash = $1, must_change_password = $2,
@@ -82,8 +87,11 @@ describe('Identity 01 — auth flows (e2e, real infrastructure)', () => {
     const pair2 = await auth.refresh(refresh1, ctx);
     expect(pair2.refresh_token).not.toBe(refresh1);
     await expect(auth.refresh(refresh1, ctx)).rejects.toMatchObject({ code: ErrorCode.AUTH_REFRESH_REUSED });
+    // the reuse ended the whole sign-in: the rotated token is dead too
+    await expect(auth.refresh(pair2.refresh_token, ctx)).rejects.toMatchObject({ code: ErrorCode.AUTH_REFRESH_REUSED });
 
-    // a live session id for change-password (it is kept; the others are revoked)
+    // sign in again for a live session for change-password (it is kept; the others are revoked)
+    await auth.signIn('AD-00001', START_PW, ctx);
     const [{ id: sessionId }] = await db.query<{ id: string }[]>(
       'SELECT id FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1',
       [adId],
@@ -107,5 +115,5 @@ describe('Identity 01 — auth flows (e2e, real infrastructure)', () => {
     await expect(auth.signIn('AD-00001', 'nope', ctx)).rejects.toMatchObject({ code: ErrorCode.ACCOUNT_LOCKED });
     // locked: even the right password is refused until locked_until passes
     await expect(auth.signIn('AD-00001', NEW_PW, ctx)).rejects.toMatchObject({ code: ErrorCode.ACCOUNT_LOCKED });
-  });
+  }, 30000); // ~15 password hashes
 });

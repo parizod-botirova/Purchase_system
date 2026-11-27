@@ -379,7 +379,7 @@ After the goods are accepted without problems, the accountant **closes the invoi
 | 8 | Step 10 amounts | Mismatch with deposit gives a warning + required comment, no block |
 | 9 | Raport holati (Step 10) | Kept for now (General Director's idea); re-check after the demo |
 | 10 | Ish kalendari (page 14) | Added to the Admin modules |
-| 11 | Step names | Step 3 = "Xarid platformasiga ariza"; Step 4 = "Birja garov mablag'i" (was "Birja savdosi") |
+| 11 | Step names | Step 3 = "Xarid platformasiga ariza"; Step 4 = "Garov mablag'ini o'tkazish" (was "Birja savdosi", then "Birja garov mablag'i"); Step 6 = "Shartnoma to'lovi" (was "Birja orqali to'lov"); renamed 27.11.2026 so the deposit (returned) and the contract payment are not confused |
 | 12 | Freeze | XTEB gets a separate freeze / resume action; while frozen, the deadline pauses (same as "Muammo bildirish") |
 | 13 | Planned price of unplanned purchases | "Rejadagi narx" shows "—" |
 | 14 | Economist button (07a) | The economist's button is the red "Rad etish" (reject), not a stop button |
@@ -391,9 +391,9 @@ After the goods are accepted without problems, the accountant **closes the invoi
 | 1 | Tashabbus |
 | 2 | Reja va moliya nazorati |
 | 3 | Xarid platformasiga ariza |
-| 4 | Birja garov mablag'i |
+| 4 | Garov mablag'ini o'tkazish |
 | 5 | Shartnoma |
-| 6 | Birja orqali to'lov |
+| 6 | Shartnoma to'lovi |
 | 7 | Yetkazish muddatini belgilash |
 | 8 | Yetkazish va qabul |
 | 9 | Hisob-kitob tasdiqlash |

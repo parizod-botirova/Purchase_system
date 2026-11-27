@@ -12,13 +12,15 @@ export class FulfilmentRepository {
 
   async upsertDelivery(tx: Sql, purchaseId: string, fields: Record<string, unknown>): Promise<void> {
     await tx.query(
-      `INSERT INTO purchase_deliveries (purchase_id, delivery_due_date, goods_arrived_at, goods_compliant, goods_comment)
-       VALUES ($1, $2::date, $3, $4, $5)
+      `INSERT INTO purchase_deliveries (purchase_id, delivery_due_date, goods_arrived_at, goods_compliant, goods_comment, goods_returned)
+       VALUES ($1, $2::date, $3, $4, $5, $4 IS FALSE)
        ON CONFLICT (purchase_id) DO UPDATE SET
          delivery_due_date = COALESCE($2::date, purchase_deliveries.delivery_due_date),
          goods_arrived_at = COALESCE($3, purchase_deliveries.goods_arrived_at),
          goods_compliant = COALESCE($4, purchase_deliveries.goods_compliant),
          goods_comment = COALESCE($5, purchase_deliveries.goods_comment),
+         -- once returned, always returned (the column "Tovar qaytarildi")
+         goods_returned = purchase_deliveries.goods_returned OR $4 IS FALSE,
          updated_at = now()`,
       [
         purchaseId,
@@ -33,7 +35,8 @@ export class FulfilmentRepository {
   deliveryOf(purchaseId: string, sql: Sql = this.db): Promise<Record<string, unknown> | null> {
     return sql
       .query<Record<string, unknown>[]>(
-        `SELECT purchase_id, delivery_due_date::text, poa_file_id, goods_arrived_at, goods_compliant, goods_comment
+        `SELECT purchase_id, delivery_due_date::text, poa_file_id, goods_arrived_at, goods_compliant, goods_comment,
+                goods_returned
            FROM purchase_deliveries WHERE purchase_id = $1`,
         [purchaseId],
       )

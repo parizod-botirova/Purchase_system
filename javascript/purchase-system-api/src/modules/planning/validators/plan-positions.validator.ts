@@ -3,6 +3,8 @@ import { z } from 'zod';
 const name = z.string().trim().min(1);
 const nameOptional = z.string().trim().min(1).nullable().optional();
 const amount = z.coerce.number().int().min(0);
+/** "60 dona" — free text, as the department wrote it (Figma "Miqdori"). */
+const quantity = z.string().trim().min(1).max(100).nullable().optional();
 
 const quarterItem = z.object({
   quarter: z.coerce.number().int().min(1).max(4),
@@ -29,6 +31,16 @@ export const listPlanPositionsQuerySchema = z.object({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  /** Only positions with at least one overdue item (quarter ended, no purchase, no decision). */
+  overdue: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  /** Only positions with an item a purchase can start on now ("Xarid boshlash" picker). */
+  startable: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   sort: z.enum(['number', 'status']).default('number'),
   order: z.enum(['asc', 'desc']).default('desc'),
   page: z.coerce.number().int().min(1).default(1),
@@ -49,6 +61,7 @@ export const createPlanPositionSchema = z.object({
   name_uz: name,
   name_ru: nameOptional,
   name_en: nameOptional,
+  quantity,
   estimated_amount_minor: amount,
   items: quarterItems,
 });
@@ -60,6 +73,7 @@ export const updatePlanPositionSchema = z
     name_uz: name.optional(),
     name_ru: nameOptional,
     name_en: nameOptional,
+    quantity,
     department_id: z.uuid().optional(),
     estimated_amount_minor: amount.optional(),
     items: quarterItems.optional(),

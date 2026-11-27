@@ -22,6 +22,8 @@ for the audit log.
 
 **Purchase lifecycle & list**
 - [x] Start a purchase from an approved plan item (`POST /purchases`), method `e_shop` or `auction` → `number` `XR-2026-000123` (Part B §6), stage 1 done, stage 2 current, deadline derived
+- [x] Start requires `report_file_id` + `specification_file_id` (two different uploaded files) → attached as `report` / `specification` in the same transaction; otherwise `422 START_DOCUMENTS_REQUIRED` (decision 2026-11-25; e2e `procurement`)
+- [x] Optional `resolution_file_id` (BD resolution for unplanned `RT-` items) → attached as `resolution`; must be a real, distinct file (decision 2026-11-26; e2e `procurement`)
 - [ ] No purchase without a plan item, and a plan item can hold only one non-`stopped` purchase (partial unique index) → `409 PLAN_ITEM_TAKEN`; the plan year must be `approved` and not `closed`
 - [x] List and filter purchases (`GET /purchases`: stage, status, method, department, search by number, overdue; paginated) with `purchases:read` (all) or `purchases:read:own_department`
 - [x] Purchase detail (`GET /purchases/:number`) with stages, current stage, checkpoints, allocation, contract, exchange movements, delivery, closure, comments and documents

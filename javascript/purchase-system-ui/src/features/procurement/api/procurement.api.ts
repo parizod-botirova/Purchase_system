@@ -24,8 +24,12 @@ export const procurementApi = {
   stats: () => api.get<PurchaseStats>('/purchases/stats'),
   detail: (number: string) => api.get<PurchaseDetail>(`/purchases/${number}`),
 
-  start: (plan_item_id: string, method: PurchaseMethod) =>
-    api.post<PurchaseDetail>('/purchases', { plan_item_id, method }),
+  /** Step 1 opens only with the department's report and specification file ids. */
+  start: (
+    plan_item_id: string,
+    method: PurchaseMethod,
+    docs: { report_file_id: string; specification_file_id: string; resolution_file_id?: string },
+  ) => api.post<PurchaseDetail>('/purchases', { plan_item_id, method, ...docs }),
 
   referencePrice: (id: string, version: number, reference_price_minor: number) =>
     api.patch<PurchaseDetail>(`/purchases/${id}/reference-price`, {

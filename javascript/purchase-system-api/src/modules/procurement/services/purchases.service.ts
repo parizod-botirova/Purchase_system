@@ -66,6 +66,23 @@ export class PurchasesService {
     if (!info) throw new AppError(ErrorCode.PLAN_ITEM_NOT_FOUND);
     if (info.plan_status !== 'approved' || info.year_status === 'closed')
       throw new AppError(ErrorCode.PLAN_NOT_APPROVED);
+    if (info.item_status === 'cancelled') throw new AppError(ErrorCode.PLAN_ITEM_CANCELLED);
+    // Quarter ended without a purchase: the General Director decides first (Part B §1a).
+    if (info.overdue) throw new AppError(ErrorCode.PLAN_ITEM_OVERDUE);
+    // Step 1 opens only with the department's report and specification (decision 2026-11-25).
+    // An unplanned (RT-…) item may also carry the General Director's resolution (optional).
+    const startDocs = [
+      input.report_file_id,
+      input.specification_file_id,
+      ...(input.resolution_file_id ? [input.resolution_file_id] : []),
+    ];
+    if (
+      !input.report_file_id ||
+      !input.specification_file_id ||
+      new Set(startDocs).size !== startDocs.length ||
+      (await this.records.countFiles(startDocs as string[])) !== startDocs.length
+    )
+      throw new AppError(ErrorCode.START_DOCUMENTS_REQUIRED);
     if (!actor.permissions.includes('purchases:create')) {
       if (!actor.permissions.includes('purchases:create:own_department'))
         throw new AppError(ErrorCode.PERMISSION_DENIED);
@@ -92,6 +109,16 @@ export class PurchasesService {
       }
       const due = await this.stages.seedStages(tx, purchaseId);
       await this.purchases.setOverallDue(tx, purchaseId, due);
+      await this.records.insertDocument(tx, purchaseId, 'report', input.report_file_id as string, actor.id);
+      await this.records.insertDocument(
+        tx,
+        purchaseId,
+        'specification',
+        input.specification_file_id as string,
+        actor.id,
+      );
+      if (input.resolution_file_id)
+        await this.records.insertDocument(tx, purchaseId, 'resolution', input.resolution_file_id, actor.id);
       await this.outbox.add(tx, AGGREGATE, 'PurchaseStarted', { purchase_id: purchaseId });
       return purchaseId;
     });

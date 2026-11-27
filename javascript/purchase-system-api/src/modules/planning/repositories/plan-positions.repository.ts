@@ -3,6 +3,7 @@ import type { DataSource } from 'typeorm';
 import { DATA_SOURCE } from '@shared/constants/tokens.js';
 import type { Sql } from '@shared/types/sql.types.js';
 import type { PlanPositionRow } from '../entities/planning.entity.js';
+import { OVERDUE_SQL } from './plan-items.repository.js';
 
 export interface CreatePlanPositionRow {
   number: string;
@@ -11,6 +12,7 @@ export interface CreatePlanPositionRow {
   name_uz: string;
   name_ru: string | null;
   name_en: string | null;
+  quantity: string | null;
   estimated_amount_minor: number;
   added_after_approval: boolean;
   created_by: string | null;
@@ -20,13 +22,31 @@ export interface UpdatePlanPositionFields {
   name_uz: string | null;
   name_ru: string | null;
   name_en: string | null;
+  quantity: string | null;
   department_id: string | null;
   estimated_amount_minor: number | null;
 }
 
-const POS_COLUMNS = `id, number, plan_year_id, department_id, name_uz, name_ru, name_en,
+const POS_COLUMNS = `id, number, plan_year_id, department_id, name_uz, name_ru, name_en, quantity,
   estimated_amount_minor::text AS estimated_amount_minor, status, added_after_approval,
   cancel_reason, created_by, approved_by, approved_at, created_at, updated_at`;
+
+/** "This position has an overdue item" for the `overdue` filter (pp = the outer position). */
+const OVERDUE_EXISTS = `EXISTS (SELECT 1 FROM plan_items pi
+  JOIN plan_positions pp ON pp.id = pi.plan_position_id
+  JOIN plan_years py ON py.id = pp.plan_year_id
+  WHERE pi.plan_position_id = plan_positions.id AND ${OVERDUE_SQL})`;
+
+/** "A purchase can start on one of this position's items now" — the same rules as
+ * `PurchasesService.start`: approved position, year not closed, item open, no purchase other
+ * than a stopped one, and not overdue (the General Director decides those first). */
+const STARTABLE_EXISTS = `EXISTS (SELECT 1 FROM plan_items pi
+  JOIN plan_positions pp ON pp.id = pi.plan_position_id
+  JOIN plan_years py ON py.id = pp.plan_year_id
+  WHERE pi.plan_position_id = plan_positions.id
+    AND pp.status = 'approved' AND py.status <> 'closed' AND pi.status = 'open'
+    AND NOT EXISTS (SELECT 1 FROM purchases sp WHERE sp.plan_item_id = pi.id AND sp.status <> 'stopped')
+    AND NOT ${OVERDUE_SQL})`;
 
 /** Plan positions: list/filter, create, draft edit, approve, cancel. */
 @Injectable()
@@ -67,6 +87,8 @@ export class PlanPositionsRepository {
     status?: string;
     search?: string;
     unplanned?: boolean;
+    overdue?: boolean;
+    startable?: boolean;
     sort?: string;
     order?: string;
     page: number;
@@ -82,6 +104,8 @@ export class PlanPositionsRepository {
     if (filter.departmentId) add((i) => `department_id = $${i}`, filter.departmentId);
     if (filter.status) add((i) => `status = $${i}`, filter.status);
     if (filter.unplanned !== undefined) add((i) => `added_after_approval = $${i}`, filter.unplanned);
+    if (filter.overdue) where.push(OVERDUE_EXISTS);
+    if (filter.startable) where.push(STARTABLE_EXISTS);
     if (filter.search) {
       add(
         (i) => `(number ILIKE $${i} OR name_uz ILIKE $${i} OR name_ru ILIKE $${i} OR name_en ILIKE $${i})`,
@@ -109,7 +133,14 @@ export class PlanPositionsRepository {
                 WHERE pi.plan_position_id = plan_positions.id AND pu.status <> 'stopped') AS linked_purchases,
               (SELECT pu.number FROM purchases pu JOIN plan_items pi ON pi.id = pu.plan_item_id
                 WHERE pi.plan_position_id = plan_positions.id AND pu.status <> 'stopped'
-                ORDER BY pu.created_at LIMIT 1) AS linked_purchase_number
+                ORDER BY pu.created_at LIMIT 1) AS linked_purchase_number,
+              (SELECT count(*)::int FROM plan_items pi
+                 JOIN plan_positions pp ON pp.id = pi.plan_position_id
+                 JOIN plan_years py ON py.id = pp.plan_year_id
+                WHERE pi.plan_position_id = plan_positions.id AND ${OVERDUE_SQL}) AS overdue_items,
+              (SELECT count(*)::int FROM plan_item_decisions d
+                 JOIN plan_items pi ON pi.id = d.plan_item_id
+                WHERE pi.plan_position_id = plan_positions.id AND d.status = 'proposed') AS pending_decisions
          FROM plan_positions ${whereSql}
         ORDER BY ${sortCol} ${dir} LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
       params,
@@ -125,12 +156,18 @@ export class PlanPositionsRepository {
     return rows[0] ?? null;
   }
 
+  /** An unplanned position (`added_after_approval`) is stored already approved: the economist and
+   * the General Director approved it before XT recorded it (Part B §1a, decision 2026-11-25). */
   async create(tx: Sql, input: CreatePlanPositionRow): Promise<string> {
     const rows = await tx.query<{ id: string }[]>(
       `INSERT INTO plan_positions
          (number, plan_year_id, department_id, name_uz, name_ru, name_en,
-          estimated_amount_minor, added_after_approval, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+          estimated_amount_minor, added_after_approval, created_by,
+          status, approved_by, approved_at, quantity)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+               CASE WHEN $8 THEN 'approved' ELSE 'draft' END,
+               CASE WHEN $8 THEN $9::uuid END,
+               CASE WHEN $8 THEN now() END, $10) RETURNING id`,
       [
         input.number,
         input.plan_year_id,
@@ -141,6 +178,7 @@ export class PlanPositionsRepository {
         input.estimated_amount_minor,
         input.added_after_approval,
         input.created_by,
+        input.quantity,
       ],
     );
     return rows[0].id;
@@ -154,9 +192,18 @@ export class PlanPositionsRepository {
               name_en = COALESCE($4, name_en),
               department_id = COALESCE($5, department_id),
               estimated_amount_minor = COALESCE($6, estimated_amount_minor),
+              quantity = COALESCE($7, quantity),
               updated_at = now()
         WHERE id = $1`,
-      [id, fields.name_uz, fields.name_ru, fields.name_en, fields.department_id, fields.estimated_amount_minor],
+      [
+        id,
+        fields.name_uz,
+        fields.name_ru,
+        fields.name_en,
+        fields.department_id,
+        fields.estimated_amount_minor,
+        fields.quantity,
+      ],
     );
   }
 

@@ -15,7 +15,10 @@ import {
   useApprovePlanPosition,
   useCancelPlanPosition,
   usePlanPosition,
+  usePlanYears,
 } from '../queries/planning.queries'
+import type { PlanItem } from '../types/planning.types'
+import { DecisionHistory, OverdueItemActions } from './OverdueDecisionPanel'
 
 interface Props {
   id: string | null
@@ -34,6 +37,7 @@ export function PlanPositionCardDialog({ id, onClose }: Props) {
 function Card({ id, onClose }: { id: string; onClose: () => void }) {
   const { t } = useTranslation()
   const q = usePlanPosition(id)
+  const years = usePlanYears()
   const canEdit = usePermission('plan:update')
   const canApprove = usePermission('plan:approve')
   const cancel = useCancelPlanPosition()
@@ -48,6 +52,9 @@ function Card({ id, onClose }: { id: string; onClose: () => void }) {
       </div>
     )
   const p = q.data.data
+  const planYear = years.data?.data.find((y) => y.id === p.plan_year_id)?.year ?? 0
+  const items = p.items ?? []
+  const overdueItems = items.filter((it) => it.overdue)
 
   async function doCancel() {
     if (!reason.trim()) return
@@ -96,6 +103,12 @@ function Card({ id, onClose }: { id: string; onClose: () => void }) {
           <p className="text-muted-foreground text-xs">{t('planning.estimated')}</p>
           <p className="tabular-nums">{formatMoneyTiyin(Number(p.estimated_amount_minor))}</p>
         </div>
+        {p.quantity && (
+          <div>
+            <p className="text-muted-foreground text-xs">{t('planning.quantity')}</p>
+            <p>{p.quantity}</p>
+          </div>
+        )}
       </div>
       <div className="border-border overflow-hidden rounded-md border">
         <table className="w-full text-sm">
@@ -108,27 +121,22 @@ function Card({ id, onClose }: { id: string; onClose: () => void }) {
             </tr>
           </thead>
           <tbody>
-            {(p.items ?? []).map((it) => (
-              <tr key={it.id ?? it.quarter} className="border-border border-t">
+            {items.map((it) => (
+              <tr
+                key={it.id ?? it.quarter}
+                className={
+                  it.status === 'cancelled'
+                    ? 'border-border text-muted-foreground border-t line-through'
+                    : 'border-border border-t'
+                }
+              >
                 <td className="px-3 py-2 font-mono text-xs">{it.number ?? '—'}</td>
                 <td className="px-3 py-2 text-right tabular-nums">
                   {formatMoneyTiyin(Number(it.planned_amount_minor), false)}
                 </td>
                 <td className="px-3 py-2">{t('planning.quarter_n', { n: it.quarter })}</td>
                 <td className="px-3 py-2">
-                  {it.purchase_number ? (
-                    <Link
-                      to={`/purchases/${it.purchase_number}`}
-                      onClick={onClose}
-                      className="text-primary text-xs font-medium hover:underline"
-                    >
-                      {t('planning.bought')} · {it.purchase_number}
-                    </Link>
-                  ) : (
-                    <span className="text-muted-foreground text-xs">
-                      {t('planning.not_bought')}
-                    </span>
-                  )}
+                  <ItemState item={it} onClose={onClose} />
                 </td>
               </tr>
             ))}
@@ -136,6 +144,35 @@ function Card({ id, onClose }: { id: string; onClose: () => void }) {
         </table>
       </div>
       <p className="text-muted-foreground text-xs">{t('planning.sub_id_hint')}</p>
+
+      {overdueItems.length > 0 && (
+        <div className="border-destructive/40 space-y-3 rounded-md border p-3">
+          <p className="text-destructive text-sm font-semibold">
+            {t('plan_decision.overdue_title', { count: overdueItems.length })}
+          </p>
+          <p className="text-muted-foreground text-xs">{t('plan_decision.overdue_hint')}</p>
+          {overdueItems.map((it) => (
+            <div key={it.id} className="space-y-2">
+              <p className="text-sm">
+                <span className="font-mono text-xs">{it.number}</span> ·{' '}
+                {t('planning.quarter_n', { n: it.quarter })} ·{' '}
+                <span className="tabular-nums">
+                  {formatMoneyTiyin(Number(it.planned_amount_minor), false)}
+                </span>
+              </p>
+              <OverdueItemActions
+                item={it}
+                planYear={planYear}
+                takenQuarters={items
+                  .filter((o) => o.id !== it.id && o.status !== 'cancelled')
+                  .map((o) => o.quarter)}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      <DecisionHistory decisions={p.decisions ?? []} />
 
       {p.status === 'draft' && (
         <div className="border-border space-y-3 border-t pt-3">
@@ -172,4 +209,31 @@ function Card({ id, onClose }: { id: string; onClose: () => void }) {
       )}
     </div>
   )
+}
+
+/** The item's state: its purchase, cancelled, overdue (waiting for a decision), late start
+ * allowed, or not bought yet. */
+function ItemState({ item, onClose }: { item: PlanItem; onClose: () => void }) {
+  const { t } = useTranslation()
+  if (item.purchase_number)
+    return (
+      <Link
+        to={`/purchases/${item.purchase_number}`}
+        onClick={onClose}
+        className="text-primary text-xs font-medium hover:underline"
+      >
+        {t('planning.bought')} · {item.purchase_number}
+      </Link>
+    )
+  if (item.status === 'cancelled')
+    return <Badge variant="secondary">{t('plan_decision.item_cancelled')}</Badge>
+  if (item.overdue)
+    return (
+      <Badge variant="destructive">
+        {item.pending_decision_id ? t('plan_decision.pending_short') : t('plan_decision.overdue')}
+      </Badge>
+    )
+  if (item.late_allowed)
+    return <Badge variant="warning">{t('plan_decision.late_allowed')}</Badge>
+  return <span className="text-muted-foreground text-xs">{t('planning.not_bought')}</span>
 }

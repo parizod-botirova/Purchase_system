@@ -4,9 +4,15 @@ const version = z.coerce.number().int().min(1);
 const amount = z.coerce.number().int().min(0);
 const isoDate = z.iso.date();
 
+/** Step 1 (Tashabbus) opens only with the department's report and specification attached
+ * (decision 2026-11-25); both are uploaded first via `POST /files`. */
 export const createPurchaseSchema = z.object({
   plan_item_id: z.uuid(),
   method: z.enum(['e_shop', 'auction']),
+  report_file_id: z.uuid().optional(),
+  specification_file_id: z.uuid().optional(),
+  /** Optional: the General Director's resolution for an unplanned (RT-…) item (Part B §1a). */
+  resolution_file_id: z.uuid().optional(),
 });
 export type CreatePurchaseInput = z.infer<typeof createPurchaseSchema>;
 

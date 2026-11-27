@@ -7,6 +7,7 @@ import { AppError } from '@shared/errors/app-error.js';
 import { OutboxRepository } from '@shared/outbox/outbox.repository.js';
 import type { AuthUser } from '@shared/types/auth.types.js';
 import type { PlanPositionRow } from '../entities/planning.entity.js';
+import { PlanItemDecisionsRepository } from '../repositories/plan-item-decisions.repository.js';
 import { PlanItemsRepository, type NewPlanItem } from '../repositories/plan-items.repository.js';
 import { PlanPositionsRepository } from '../repositories/plan-positions.repository.js';
 import { PlanYearsRepository } from '../repositories/plan-years.repository.js';
@@ -27,6 +28,7 @@ export class PlanPositionsService {
     @Inject(DATA_SOURCE) private readonly db: DataSource,
     private readonly positions: PlanPositionsRepository,
     private readonly items: PlanItemsRepository,
+    private readonly decisions: PlanItemDecisionsRepository,
     private readonly planYears: PlanYearsRepository,
     private readonly sequences: SequencesService,
     private readonly outbox: OutboxRepository,
@@ -52,6 +54,8 @@ export class PlanPositionsService {
       status: query.status,
       search: query.search,
       unplanned: query.unplanned,
+      overdue: query.overdue,
+      startable: query.startable,
       sort: query.sort,
       order: query.order,
       page: query.page,
@@ -74,7 +78,11 @@ export class PlanPositionsService {
     const scope = await this.scopeDepartment(actor);
     if (scope && position.department_id !== scope)
       throw new AppError(ErrorCode.PLAN_POSITION_NOT_FOUND);
-    return { ...position, items: await this.items.itemsOf(id) };
+    return {
+      ...position,
+      items: await this.items.itemsOf(id),
+      decisions: await this.decisions.list({ positionId: id }),
+    };
   }
 
   async create(input: CreatePlanPositionInput, actorId: string): Promise<Record<string, unknown>> {
@@ -83,8 +91,11 @@ export class PlanPositionsService {
     if (year.status === 'closed') throw new AppError(ErrorCode.PLAN_YEAR_CLOSED);
     this.assertQuartersSum(input.estimated_amount_minor, input.items);
 
+    // A collecting year gets annual-plan positions (RJ-…, draft until BD approves the year); an
+    // approved year gets unplanned positions (RT-…, approved on entry, "Rejaga yangi kiritilgan").
+    const unplanned = year.status === 'approved';
     const id = await this.db.transaction(async (tx) => {
-      const number = await this.sequences.next(tx, 'RJ', year.year, 5);
+      const number = await this.sequences.next(tx, unplanned ? 'RT' : 'RJ', year.year, 5);
       const posId = await this.positions.create(tx, {
         number,
         plan_year_id: input.plan_year_id,
@@ -92,8 +103,9 @@ export class PlanPositionsService {
         name_uz: input.name_uz,
         name_ru: input.name_ru ?? null,
         name_en: input.name_en ?? null,
+        quantity: input.quantity ?? null,
         estimated_amount_minor: input.estimated_amount_minor,
-        added_after_approval: year.status === 'approved',
+        added_after_approval: unplanned,
         created_by: actorId,
       });
       await this.items.insert(tx, posId, this.itemNumbers(number, input.items));
@@ -121,6 +133,7 @@ export class PlanPositionsService {
         name_uz: input.name_uz ?? null,
         name_ru: input.name_ru ?? null,
         name_en: input.name_en ?? null,
+        quantity: input.quantity ?? null,
         department_id: input.department_id ?? null,
         estimated_amount_minor: input.estimated_amount_minor ?? null,
       });

@@ -1,7 +1,15 @@
+/** One quarter of the current plan year by item state (Part B §1a). */
 export interface PlanByQuarter {
+  year: number
   quarter: number
+  timing: 'past' | 'current' | 'future'
   positions: number
   purchases: number
+  completed: number
+  in_progress: number
+  not_started: number
+  /** Quarter ended, no purchase, waiting for the General Director's decision. */
+  overdue: number
 }
 
 export interface PurchasesByStage {

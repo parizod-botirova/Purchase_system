@@ -20,6 +20,7 @@ import { DocumentsCard } from '../detail/DocumentsCard'
 import { FinanceCard } from '../detail/FinanceCard'
 import { InfoCard } from '../detail/InfoCard'
 import { StageTracker } from '../detail/StageTracker'
+import { myStages, panelKeys, usePanelPerms, waitingOn } from '../detail/turn'
 import { PURCHASES_KEY, usePurchase } from '../queries/procurement.queries'
 
 /**
@@ -42,6 +43,7 @@ export function PurchaseDetailPage() {
   const canStop = usePermission('purchases:stop')
   const canRepeat = usePermission('purchases:repeat_trade')
   const canRaise = usePermission('issues:create')
+  const perms = usePanelPerms()
 
   const act: Act = async (fn, okKey) => {
     if (!number) return
@@ -77,7 +79,9 @@ export function PurchaseDetailPage() {
 
   const d = q.data.data
   const open = d.status === 'active' || d.status === 'returned'
-  const panels = open ? <ActionPanels d={d} act={act} busy={busy} /> : null
+  const keys = panelKeys(d, perms)
+  const panels = keys.length ? <ActionPanels d={d} act={act} busy={busy} keys={keys} /> : null
+  const mine = myStages(perms)
   const sidePanel =
     d.status === 'stopped' ? (
       <section className="bg-muted space-y-2 rounded-lg p-5">
@@ -128,7 +132,7 @@ export function PurchaseDetailPage() {
             {t(`purchase.badge_${d.status}`)}
           </span>
         )}
-        {open && !panels && !canStop && (
+        {open && !panels && mine.length === 0 && (
           <span className="bg-muted inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs">
             <Eye className="size-3.5" /> {t('purchase.badge_view')}
           </span>
@@ -140,6 +144,20 @@ export function PurchaseDetailPage() {
         )}
       </header>
 
+      {open && !panels && (
+        <p className="bg-muted rounded-lg px-4 py-3 text-sm" role="status">
+          {t('purchase.turn_now', {
+            n: d.status === 'returned' ? 1 : d.current_stage_no,
+            stage: t(`procurement.stage_names.${d.status === 'returned' ? 1 : d.current_stage_no}`),
+            role: t(`purchase.roles.${waitingOn(d)}`),
+          })}{' '}
+          <span className="text-muted-foreground">
+            {mine.length
+              ? t('purchase.turn_mine', { list: mine.join(', ') })
+              : t('purchase.turn_view_only')}
+          </span>
+        </p>
+      )}
       <InfoCard d={d} />
       <StageTracker d={d} onStop={canStop && open ? () => setStopOpen(true) : undefined} />
       <CommentHistory comments={d.comments} />

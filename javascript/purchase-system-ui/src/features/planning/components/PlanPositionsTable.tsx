@@ -113,7 +113,16 @@ export function PlanPositionsTable({
               )}
             </TableCell>
             <TableCell>
-              <Badge variant={STATUS_VARIANT[p.status]}>{t(`planning.statuses.${p.status}`)}</Badge>
+              <div className="flex flex-wrap items-center gap-1">
+                <Badge variant={STATUS_VARIANT[p.status]}>{t(`planning.statuses.${p.status}`)}</Badge>
+                {(p.overdue_items ?? 0) > 0 && (
+                  <Badge variant="destructive">
+                    {(p.pending_decisions ?? 0) > 0
+                      ? t('plan_decision.pending_short')
+                      : t('plan_decision.overdue')}
+                  </Badge>
+                )}
+              </div>
             </TableCell>
             <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
               {canEdit && p.status === 'draft' && (

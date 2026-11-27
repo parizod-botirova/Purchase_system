@@ -4,6 +4,7 @@ import { ErrorCode } from '@shared/constants/errors.js';
 import { DATA_SOURCE } from '@shared/constants/tokens.js';
 import { AppError } from '@shared/errors/app-error.js';
 import type { Sql } from '@shared/types/sql.types.js';
+import { OVERDUE_SQL } from '@modules/planning/repositories/plan-items.repository.js';
 import type { PurchaseRow } from '../entities/procurement.entity.js';
 
 export interface PlanItemInfo {
@@ -12,6 +13,9 @@ export interface PlanItemInfo {
   department_id: string;
   plan_status: string;
   year_status: string;
+  item_status: 'open' | 'cancelled';
+  /** Quarter ended without a purchase and BD has not decided (Part B §1a). */
+  overdue: boolean;
 }
 
 export interface NewPurchase {
@@ -34,7 +38,8 @@ export class PurchasesRepository {
   async planItemInfo(planItemId: string): Promise<PlanItemInfo | null> {
     const rows = await this.db.query<PlanItemInfo[]>(
       `SELECT pi.id AS plan_item_id, pp.id AS plan_position_id, pp.department_id,
-              pp.status AS plan_status, py.status AS year_status
+              pp.status AS plan_status, py.status AS year_status,
+              pi.status AS item_status, ${OVERDUE_SQL} AS overdue
          FROM plan_items pi
          JOIN plan_positions pp ON pp.id = pi.plan_position_id
          JOIN plan_years py ON py.id = pp.plan_year_id
@@ -221,9 +226,13 @@ export class PurchasesRepository {
               pi.number AS plan_item_number, pi.quarter, pi.planned_amount_minor::text, pp.added_after_approval,
               a.reference_price_minor::text, a.budget_code, a.max_price_minor::text, a.approved_at,
               c.contract_price_minor::text, c.resolution_date::text,
-              dl.delivery_due_date::text, dl.goods_compliant,
+              dl.delivery_due_date::text, dl.goods_compliant, COALESCE(dl.goods_returned, false) AS goods_returned,
               (SELECT sum(x.amount_minor)::text FROM exchange_transactions x
                 WHERE x.purchase_id = p.id AND x.kind = 'deposit' AND x.trade_attempt = p.trade_attempt) AS deposit_minor,
+              (SELECT sum(x.amount_minor)::text FROM exchange_transactions x
+                WHERE x.purchase_id = p.id AND x.kind = 'commission' AND x.trade_attempt = p.trade_attempt) AS commission_minor,
+              (SELECT sum(x.amount_minor)::text FROM exchange_transactions x
+                WHERE x.purchase_id = p.id AND x.kind = 'refund' AND x.trade_attempt = p.trade_attempt) AS refund_minor,
               COALESCE((SELECT array_agg(pc.checkpoint_code) FROM purchase_checkpoints pc
                 WHERE pc.purchase_id = p.id AND pc.trade_attempt = p.trade_attempt AND pc.revoked_at IS NULL),
                 '{}') AS checkpoint_codes,

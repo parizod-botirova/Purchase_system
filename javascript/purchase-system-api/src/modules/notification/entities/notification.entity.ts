@@ -6,7 +6,10 @@ export type NotificationKind =
   | 'issue_raised'
   | 'issue_answered'
   | 'deadline_soon'
-  | 'deadline_passed';
+  | 'deadline_passed'
+  | 'plan_decision_proposed'
+  | 'plan_decision_made'
+  | 'plan_items_overdue';
 
 /** A `notifications` row as returned to the recipient. */
 export interface NotificationRow {

@@ -20,6 +20,7 @@ const KINDS = [
   'power_of_attorney',
   'invoice',
   'acceptance_act',
+  'resolution',
 ]
 
 const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png'

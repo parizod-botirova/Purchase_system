@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
+import { OVERDUE_SQL, TODAY_SQL } from '@modules/planning/repositories/plan-items.repository.js';
 import { DATA_SOURCE } from '@shared/constants/tokens.js';
 import type {
   DashboardKpisRow,
@@ -37,17 +38,35 @@ export class ReportingRepository {
   /** Positions and purchases per quarter for the current plan year (falls back to the latest). */
   async planByQuarter(): Promise<PlanByQuarterRow[]> {
     return this.db.query<PlanByQuarterRow[]>(
-      `SELECT pi.quarter,
-              count(DISTINCT pi.plan_position_id)::int AS positions,
-              count(DISTINCT pu.id)::int AS purchases
-         FROM plan_items pi
-         JOIN plan_positions pp ON pp.id = pi.plan_position_id
-         JOIN plan_years py ON py.id = pp.plan_year_id AND py.year = COALESCE(
-           (SELECT year FROM plan_years WHERE year = EXTRACT(YEAR FROM (now() AT TIME ZONE 'Asia/Tashkent'))::int),
-           (SELECT max(year) FROM plan_years))
-         LEFT JOIN purchases pu ON pu.plan_item_id = pi.id
-        GROUP BY pi.quarter
-        ORDER BY pi.quarter`,
+      `WITH items AS (
+         SELECT py.year, pi.quarter, pi.plan_position_id, pu.id AS purchase_id, pu.status AS purchase_status,
+                ${OVERDUE_SQL} AS overdue,
+                CASE WHEN (make_date(py.year, pi.quarter * 3, 1) + interval '1 month')::date <= ${TODAY_SQL}
+                       THEN 'past'
+                     WHEN make_date(py.year, pi.quarter * 3 - 2, 1) <= ${TODAY_SQL} THEN 'current'
+                     ELSE 'future' END AS timing
+           FROM plan_items pi
+           JOIN plan_positions pp ON pp.id = pi.plan_position_id AND pp.status = 'approved'
+           JOIN plan_years py ON py.id = pp.plan_year_id AND py.year = COALESCE(
+             (SELECT year FROM plan_years WHERE year = EXTRACT(YEAR FROM ${TODAY_SQL})::int),
+             (SELECT max(year) FROM plan_years))
+           LEFT JOIN LATERAL (
+             SELECT id, status FROM purchases
+              WHERE plan_item_id = pi.id AND status <> 'stopped'
+              ORDER BY created_at DESC LIMIT 1
+           ) pu ON true
+          WHERE pi.status = 'open'
+       )
+       SELECT year, quarter, min(timing) AS timing,
+              count(DISTINCT plan_position_id)::int AS positions,
+              count(purchase_id)::int AS purchases,
+              count(*) FILTER (WHERE purchase_status = 'completed')::int AS completed,
+              count(*) FILTER (WHERE purchase_id IS NOT NULL AND purchase_status <> 'completed')::int AS in_progress,
+              count(*) FILTER (WHERE purchase_id IS NULL AND NOT overdue)::int AS not_started,
+              count(*) FILTER (WHERE overdue)::int AS overdue
+         FROM items
+        GROUP BY year, quarter
+        ORDER BY quarter`,
     );
   }
 

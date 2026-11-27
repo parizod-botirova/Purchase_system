@@ -29,7 +29,7 @@ the reports page shows department spend as charts. Both read-only; lists export 
 - [ ] Dashboard tiles render the Part B §5c figures from `GET /dashboard`: open issues,
       overdue answers, paused purchases + total paused working days, issues solved this month
       + average answer time (working days)
-- [ ] Quarter-plan chart: purchases and positions per quarter (Q1–Q4)
+- [x] Quarter-plan chart: per quarter, plan items stacked as completed / in progress / not started / overdue (Part B §1a, 2026-11-23); current quarter marked; clicking the overdue part opens Reja grafigi → Kechikkan
 - [ ] "Active purchases by stage" list, overdue first, each row linking to the purchase
 - [ ] Department-spend report (`/reports`): grouped bar chart planned / cap / committed /
       spent per department for a chosen year; a table beneath with the same numbers

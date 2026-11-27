@@ -201,6 +201,18 @@ export function buildColumns(t: TFunction): ColumnDef[] {
         ),
     },
     {
+      id: 'applied_state',
+      label: t('plist.applied_state'),
+      render: (p) => (
+        <State
+          done={has(p, 'lot_applied')}
+          doneLabel={t('plist.applied')}
+          waitLabel={t('plist.not_applied')}
+          late={p.overdue}
+        />
+      ),
+    },
+    {
       id: 'deposit_state',
       label: t('plist.deposit_state'),
       render: (p) => (
@@ -213,12 +225,24 @@ export function buildColumns(t: TFunction): ColumnDef[] {
       ),
     },
     {
+      id: 'contract_state',
+      label: t('plist.contract_state'),
+      render: (p) => (
+        <State
+          done={has(p, 'contract_uploaded')}
+          doneLabel={t('plist.uploaded')}
+          waitLabel={t('plist.not_uploaded')}
+          late={p.overdue}
+        />
+      ),
+    },
+    {
       id: 'account_state',
       label: t('plist.account_state'),
       render: (p) => (
         <State
           done={has(p, 'contract_account_closed')}
-          doneLabel={t('plist.paid')}
+          doneLabel={t('plist.closed')}
           waitLabel={wait}
           late={p.overdue}
         />
@@ -230,7 +254,7 @@ export function buildColumns(t: TFunction): ColumnDef[] {
       render: (p) => (
         <State
           done={has(p, 'invoice_closed')}
-          doneLabel={t('plist.paid')}
+          doneLabel={t('plist.closed')}
           waitLabel={wait}
           late={p.overdue}
         />
@@ -254,6 +278,11 @@ export function buildColumns(t: TFunction): ColumnDef[] {
       render: (p) => (p.delivery_due_date ? formatDate(p.delivery_due_date) : '—'),
     },
     {
+      id: 'goods_arrived',
+      label: t('plist.goods_arrived'),
+      render: (p) => (has(p, 'goods_arrived') ? t('common.yes') : t('common.no')),
+    },
+    {
       id: 'goods_state',
       label: t('plist.goods_state'),
       render: (p) =>
@@ -270,6 +299,28 @@ export function buildColumns(t: TFunction): ColumnDef[] {
         ) : (
           <State done={false} doneLabel="" waitLabel={wait} late={p.overdue} />
         ),
+    },
+    {
+      id: 'goods_returned',
+      label: t('plist.goods_returned'),
+      render: (p) =>
+        p.goods_returned ? (
+          <span className="text-destructive font-medium">{t('common.yes')}</span>
+        ) : (
+          t('common.no')
+        ),
+    },
+    {
+      id: 'commission',
+      label: t('plist.commission'),
+      className: 'whitespace-nowrap',
+      render: (p) => money(p.commission_minor),
+    },
+    {
+      id: 'refund',
+      label: t('plist.refund'),
+      className: 'whitespace-nowrap',
+      render: (p) => money(p.refund_minor),
     },
     {
       id: 'issues',

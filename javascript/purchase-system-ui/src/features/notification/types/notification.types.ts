@@ -22,6 +22,9 @@ export type NotificationKind =
   | 'issue_answered'
   | 'deadline_soon'
   | 'deadline_passed'
+  | 'plan_decision_proposed'
+  | 'plan_decision_made'
+  | 'plan_items_overdue'
 
 /** One row of the self-service notification preferences. */
 export interface NotificationPreference {

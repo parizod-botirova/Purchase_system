@@ -35,6 +35,9 @@ the API (Part D rule 4).
 - [ ] CEO (BD) approves the year (`POST /plan-years/:id/approve`) and closes it (`POST /plan-years/:id/close`); the actions appear only for `plan:approve`
 - [ ] CEO approves a late position (`added_after_approval`) from the plan detail (05)
 - [ ] Plan detail (05) shows the position, its quarterly items and the unit (from `GET /units`)
+- [x] "Kechikkan · N" tab (`?overdue=true`, deep link from the dashboard): positions with an overdue item; a red badge in the list ("Kechikkan" / "Qaror kutilmoqda")
+- [x] Position card: item state (purchase / overdue / awaiting decision / late start allowed / cancelled); per overdue item XT proposes continue / move (quarter picker: current or later, unused) / cancel with a reason; BD approves or rejects (comment required to reject); decision history — `OverdueDecisionPanel.tsx`
+- [x] Notifications for `plan_decision_proposed`, `plan_decision_made` (approved / rejected) and `plan_items_overdue` open Reja grafigi → Kechikkan
 - [ ] Excel export of the list (`reports:export` / the list export endpoint)
 - [ ] Amounts render as tiyin→so'm with space thousands and comma decimals; dates `DD.MM.YYYY`; all copy via `t(...)` in `uz/ru/en`; tokens-only styling, a11y, lint, typecheck, build, tests pass
 

@@ -59,20 +59,42 @@ function QuarterCard({ q, selected }: { q: PlanByQuarter; selected: boolean }) {
         <span className="text-primary text-base font-semibold">
           {t('reporting.quarter', { n: q.quarter })}
         </span>
-        <span className="text-foreground/80 text-xs">{t(`dashboard.q_range.${q.quarter}`)}</span>
+        <span className="text-foreground/80 text-xs">
+          {q.timing === 'current' ? (
+            <span className="text-primary font-semibold">{t('charts.current_quarter')}</span>
+          ) : (
+            t(`dashboard.q_range.${q.quarter}`)
+          )}
+        </span>
       </div>
       <span className="text-foreground text-[22px] leading-7 font-semibold">
         {t('dashboard.purchases_n', { count: q.purchases })}
       </span>
       <div className="bg-border h-px" />
-      <span className="text-foreground/80 text-[13px]">
-        {t('dashboard.positions_n', { count: q.positions })}
-      </span>
+      <dl className="text-foreground/80 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-[13px]">
+        <dt>{t('dashboard.positions_label')}</dt>
+        <dd className="text-foreground text-right font-medium tabular-nums">{q.positions}</dd>
+        <dt>{t('charts.plan_completed')}</dt>
+        <dd className="text-right tabular-nums">{q.completed}</dd>
+        <dt>{t('charts.plan_in_progress')}</dt>
+        <dd className="text-right tabular-nums">{q.in_progress}</dd>
+        <dt>{t('charts.plan_not_started')}</dt>
+        <dd className="text-right tabular-nums">{q.not_started}</dd>
+        {q.overdue > 0 && (
+          <>
+            <dt className="text-destructive font-medium">{t('charts.plan_overdue')}</dt>
+            <dd className="text-destructive text-right font-semibold tabular-nums">{q.overdue}</dd>
+          </>
+        )}
+      </dl>
       <Link
-        to="/planning"
-        className="text-primary mt-auto text-[13px] font-semibold hover:underline"
+        to={q.overdue > 0 ? '/planning?overdue=true' : '/planning'}
+        className={cn(
+          'mt-auto text-[13px] font-semibold hover:underline',
+          q.overdue > 0 ? 'text-destructive' : 'text-primary',
+        )}
       >
-        {t('dashboard.open_list')} →
+        {q.overdue > 0 ? t('dashboard.decide_overdue') : t('dashboard.open_list')} →
       </Link>
     </div>
   )

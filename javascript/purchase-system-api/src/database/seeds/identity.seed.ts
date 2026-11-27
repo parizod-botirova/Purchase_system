@@ -78,6 +78,8 @@ const PERMISSIONS: Perm[] = [
   { code: 'plan:create', module: 'planning', name: 'Add and edit plan positions and quarterly items', roles: [PO] },
   { code: 'plan:update', module: 'planning', name: 'Edit the plan', roles: [PO] },
   { code: 'plan:approve', module: 'planning', name: 'Approve or close a plan year', roles: [CE] },
+  { code: 'plan_decisions:create', module: 'planning', name: 'Propose a decision on an overdue plan item', roles: [PO] },
+  { code: 'plan_decisions:decide', module: 'planning', name: 'Approve or reject a decision on an overdue plan item', roles: [CE] },
   { code: 'budgets:read', module: 'budget', name: 'Department budgets', roles: [EC, CE] },
   { code: 'budgets:update', module: 'budget', name: 'Set caps and budget codes', roles: [EC] },
   { code: 'purchases:read', module: 'procurement', name: 'All purchases', roles: [PO, EC, AC, LW, FM, CO, IA, CE] },

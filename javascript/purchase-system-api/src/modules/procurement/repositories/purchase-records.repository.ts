@@ -42,6 +42,15 @@ export class PurchaseRecordsRepository {
     return rows[0].id;
   }
 
+  /** How many of these file ids exist (a start document must be a real uploaded file). */
+  async countFiles(ids: string[]): Promise<number> {
+    const rows = await this.db.query<{ n: number }[]>(
+      `SELECT count(*)::int AS n FROM files WHERE id = ANY($1::uuid[])`,
+      [ids],
+    );
+    return rows[0]?.n ?? 0;
+  }
+
   documentsOf(purchaseId: string): Promise<Record<string, unknown>[]> {
     return this.db.query<Record<string, unknown>[]>(
       `SELECT d.id, d.document_kind, d.file_id, d.uploaded_by, d.created_at, f.file_name

@@ -1,13 +1,17 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import request from 'supertest';
 import { nonSnakeCaseKeys } from '../../src/shared/utils/snake-case.js';
-import { accessToken, bootTestApp } from '../helpers.js';
+import type { DataSource } from 'typeorm';
+import { DATA_SOURCE } from '../../src/shared/constants/tokens.js';
+import { accessToken, bootTestApp, liveSession } from '../helpers.js';
 
 describe('App (e2e)', () => {
   let app: NestFastifyApplication;
+  let probe: { userId: string; sessionId: string };
 
   beforeAll(async () => {
     app = await bootTestApp();
+    probe = await liveSession(app.get<DataSource>(DATA_SOURCE));
   });
 
   afterAll(async () => {
@@ -73,7 +77,7 @@ describe('App (e2e)', () => {
   });
 
   it('a valid token passes; a missing permission → 403 PERMISSION_DENIED', async () => {
-    const auth = { Authorization: `Bearer ${accessToken()}` };
+    const auth = { Authorization: `Bearer ${accessToken(probe.userId, 'HS256', probe.sessionId)}` };
     await http().get('/api/v1/test-probe/signed-in').set(auth).expect(200);
     const res = await http()
       .get('/api/v1/test-probe/needs-permission')

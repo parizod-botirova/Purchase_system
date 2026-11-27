@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { usePermission } from '@/features/identity/hooks/usePermission'
 import { Badge } from '@/shared/components/ui/badge'
@@ -66,7 +67,18 @@ export function PlanPage() {
   const [formOpen, setFormOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [cardId, setCardId] = useState<string | null>(null)
-  const [tab, setTab] = useState<'plan' | 'unplanned'>('plan')
+  const [params, setParams] = useSearchParams()
+  const [tab, setTabState] = useState<'plan' | 'unplanned' | 'overdue'>(
+    params.get('overdue') === 'true' ? 'overdue' : 'plan',
+  )
+  function setTab(k: typeof tab) {
+    setTabState(k)
+    // keep the dashboard deep link (?overdue=true) in sync with the tab
+    const next = new URLSearchParams(params)
+    if (k === 'overdue') next.set('overdue', 'true')
+    else next.delete('overdue')
+    setParams(next, { replace: true })
+  }
 
   const yearList = years.data?.data ?? []
   const currentYear = new Date().getFullYear()
@@ -75,11 +87,20 @@ export function PlanPage() {
   const activeYear = yearList.find((y) => y.id === activeYearId)
 
   const positions = usePlanPositions(
-    { ...filter, plan_year_id: activeYearId, unplanned: tab === 'unplanned' },
+    {
+      ...filter,
+      plan_year_id: activeYearId,
+      unplanned: tab === 'overdue' ? undefined : tab === 'unplanned',
+      overdue: tab === 'overdue',
+    },
     Boolean(activeYearId),
   )
   const unplannedCount = usePlanPositions(
     { page: 1, limit: 1, plan_year_id: activeYearId, unplanned: true },
+    Boolean(activeYearId),
+  )
+  const overdueCount = usePlanPositions(
+    { page: 1, limit: 1, plan_year_id: activeYearId, overdue: true },
     Boolean(activeYearId),
   )
   const stats = usePlanPositionStats(activeYearId, Boolean(activeYearId))
@@ -167,7 +188,8 @@ export function PlanPage() {
                     {t('planning.close_year')}
                   </Button>
                 )}
-                {canCreate && activeYear?.status === 'collecting' && (
+                {/* collecting year → annual plan (RJ-…); approved year → unplanned (RT-…) */}
+                {canCreate && activeYear && activeYear.status !== 'closed' && (
                   <Button
                     onClick={() => {
                       setEditId(null)
@@ -241,7 +263,7 @@ export function PlanPage() {
 
             <div>
               <div className="border-border mb-3 flex gap-6 border-b text-sm">
-                {(['plan', 'unplanned'] as const).map((k) => (
+                {(['plan', 'unplanned', 'overdue'] as const).map((k) => (
                   <button
                     key={k}
                     type="button"
@@ -251,13 +273,15 @@ export function PlanPage() {
                     }}
                     className={
                       tab === k
-                        ? 'border-primary text-primary -mb-px border-b-2 pb-2 font-semibold'
-                        : 'text-muted-foreground hover:text-foreground pb-2'
+                        ? `${k === 'overdue' ? 'border-destructive text-destructive' : 'border-primary text-primary'} -mb-px border-b-2 pb-2 font-semibold`
+                        : `${k === 'overdue' && (overdueCount.data?.meta?.total ?? 0) > 0 ? 'text-destructive' : 'text-muted-foreground'} hover:text-foreground pb-2`
                     }
                   >
                     {k === 'plan'
                       ? t('planning.tab_plan')
-                      : t('planning.tab_unplanned', { n: unplannedCount.data?.meta?.total ?? 0 })}
+                      : k === 'unplanned'
+                        ? t('planning.tab_unplanned', { n: unplannedCount.data?.meta?.total ?? 0 })
+                        : t('plan_decision.tab_overdue', { n: overdueCount.data?.meta?.total ?? 0 })}
                   </button>
                 ))}
               </div>
@@ -311,6 +335,9 @@ export function PlanPage() {
                 </div>
               </div>
 
+              {tab === 'overdue' && (
+                <p className="text-muted-foreground mb-3 text-xs">{t('plan_decision.tab_hint')}</p>
+              )}
               {positions.isLoading ? (
                 <div className="flex justify-center py-16">
                   <Spinner />
@@ -323,9 +350,15 @@ export function PlanPage() {
                   </Button>
                 </div>
               ) : !positions.data?.data.length ? (
+                tab === 'overdue' ? (
+                  <p className="border-border text-muted-foreground rounded-lg border p-8 text-center text-sm">
+                    {t('plan_decision.none_overdue')}
+                  </p>
+                ) : (
                 <p className="border-border text-muted-foreground rounded-lg border p-8 text-center text-sm">
                   {t('planning.no_positions')}
                 </p>
+                )
               ) : (
                 <>
                   <PlanPositionsTable
@@ -363,6 +396,8 @@ export function PlanPage() {
           open={formOpen}
           onClose={() => setFormOpen(false)}
           planYearId={activeYearId}
+          planYear={activeYear?.year ?? null}
+          unplanned={activeYear?.status === 'approved'}
           editId={editId}
         />
       )}
